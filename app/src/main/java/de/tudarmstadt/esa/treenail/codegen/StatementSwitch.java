@@ -46,16 +46,15 @@ class StatementSwitch extends CoreDslSwitch<Object> {
   // a SwitchSection, as they are currently unsupported
   private BreakStatement switchEndBreak = null;
 
-  StatementSwitch(ConstructionContext cc, ISATypes types) {
+  StatementSwitch(ConstructionContext cc) {
     this.ac = cc.getAnalysisContext();
     this.cc = cc;
-    exprSwitch = new ExpressionSwitch(cc, types);
-    this.types = types;
+    exprSwitch = new ExpressionSwitch(cc);
+    this.types = cc.getTypes();
   }
 
-  StatementSwitch(ConstructionContext cc, ISATypes types,
-                  BreakStatement breakStatement) {
-    this(cc, types);
+  StatementSwitch(ConstructionContext cc, BreakStatement breakStatement) {
+    this(cc);
     this.switchEndBreak = breakStatement;
   }
 
@@ -96,8 +95,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
         var mlirType = types.mapStructType(type);
         var init = dtor.getInitializer();
         if (init instanceof ExpressionInitializer exprInit) {
-          var val =
-              new ExpressionSwitch(cc, types).doSwitch(exprInit.getValue());
+          var val = new ExpressionSwitch(cc).doSwitch(exprInit.getValue());
           cc.setValue(dtor, val);
         } else if (init != null) {
           assert false : "NYI: List Initializers";
@@ -160,7 +158,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
   // into the given ConstructionContexts
   // Returns the inputs to the final basic block as a string
   private static SwitchFinalBranchesRes
-  emitSwitchFinalBranches(ConstructionContext cc, ISATypes types,
+  emitSwitchFinalBranches(ConstructionContext cc,
                           List<ConstructionContext> condCCs,
                           String finalBBName) {
     assert !condCCs.isEmpty();
@@ -177,7 +175,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var ac = cc.getAnalysisContext();
     var returnTypes = updatedEntities.stream()
                           .map(ac::getDeclaredType)
-                          .map(types::mapType)
+                          .map(cc.getTypes()::mapType)
                           .toList();
     var returnTypesStr =
         returnTypes.stream().map(Object::toString).collect(joining(", "));
@@ -262,7 +260,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
       scf.yield %res_x, %res_y, %res_z : ui32, ui32, ui32
      */
     final var condVal =
-        new ExpressionSwitch(cc, types).doSwitch(switchStmt.getCondition());
+        new ExpressionSwitch(cc).doSwitch(switchStmt.getCondition());
     var sections = switchStmt.getSections();
     if (sections.isEmpty()) {
       // For an empty switch statement, there is nothing to do
@@ -319,13 +317,12 @@ class StatementSwitch extends CoreDslSwitch<Object> {
           types, new LinkedHashMap<>(values), new AtomicInteger(valueCounter),
           ac, new StringBuilder());
       for (var stmt : section.getBody()) {
-        new StatementSwitch(sectionCC, types, endBreak).doSwitch(stmt);
+        new StatementSwitch(sectionCC, endBreak).doSwitch(stmt);
       }
       sectionCCs.add(sectionCC);
       lastCC = sectionCC;
     }
-    var finalBranchesRes =
-        emitSwitchFinalBranches(cc, types, sectionCCs, finalBBName);
+    var finalBranchesRes = emitSwitchFinalBranches(cc, sectionCCs, finalBBName);
     var returnTypes = finalBranchesRes.returnTypes;
     var updatedEntities = finalBranchesRes.updatedEntities;
     String returnTypeString = finalBranchesRes.returnTypesString;
@@ -395,9 +392,9 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
     var elseCC = cc.createDerivedCC();
 
-    new StatementSwitch(thenCC, types).doSwitch(ifStmt.getThenBody());
+    new StatementSwitch(thenCC).doSwitch(ifStmt.getThenBody());
     if (hasElse)
-      new StatementSwitch(elseCC, types).doSwitch(ifStmt.getElseBody());
+      new StatementSwitch(elseCC).doSwitch(ifStmt.getElseBody());
 
     // Check if the entities are present in `cc`. If not, they're local
     // variables that cannot be live outside the branch.
@@ -463,8 +460,8 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     // Simulate construction to find loop-carried values, in lieu of proper
     // analysis.
     var simCC = cc.createDerivedCC();
-    var simExprSwitch = new ExpressionSwitch(simCC, types);
-    var simStmtSwitch = new StatementSwitch(simCC, types);
+    var simExprSwitch = new ExpressionSwitch(simCC);
+    var simStmtSwitch = new StatementSwitch(simCC);
 
     var startDecl = loop.getStartDeclaration();
     var startExpr = loop.getStartExpression();
@@ -474,8 +471,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
       simExprSwitch.doSwitch(startExpr);
     simExprSwitch.doSwitch(loop.getCondition());
     simStmtSwitch.doSwitch(loop.getBody());
-    loop.getLoopExpressions().forEach(
-        new ExpressionSwitch(simCC, types)::doSwitch);
+    loop.getLoopExpressions().forEach(new ExpressionSwitch(simCC)::doSwitch);
 
     var res = new LinkedList<>(simCC.getUpdatedEntities());
     // Filter out variables declared inside the loop.
@@ -604,7 +600,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     }
 
     // Recurse into loop body.
-    new StatementSwitch(forCC, types).doSwitch(loop.getBody());
+    new StatementSwitch(forCC).doSwitch(loop.getBody());
 
     // Forward the loop's CoreDSL attributes as discardable attributes; scf.for
     // prints its attribute dict after the body region (like coredsl.always).
@@ -694,7 +690,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var argTypesStr =
         argTypes.stream().map(Object::toString).collect(joining(", "));
 
-    var cond = new ExpressionSwitch(beforeCC, types).doSwitch(condExpr);
+    var cond = new ExpressionSwitch(beforeCC).doSwitch(condExpr);
     var condCast = beforeCC.makeI1Cast(cond);
     var beforeCondVals =
         loopCarriedVars.stream().map(beforeCC::getValue).toList();
@@ -703,10 +699,10 @@ class StatementSwitch extends CoreDslSwitch<Object> {
         beforeCondVals.stream().map(Object::toString).collect(joining(", ")),
         argTypesStr);
 
-    var bodySwitch = new StatementSwitch(afterCC, types);
+    var bodySwitch = new StatementSwitch(afterCC);
     bodySwitch.doSwitch(bodyStmt);
 
-    var loopExprSwitch = new ExpressionSwitch(afterCC, types);
+    var loopExprSwitch = new ExpressionSwitch(afterCC);
     loopExprs.forEach(loopExprSwitch::doSwitch);
 
     var afterYieldVals =
@@ -747,7 +743,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
   @Override
   public Object caseSpawnStatement(SpawnStatement spawn) {
     var spawnCC = cc.createDerivedCC();
-    new StatementSwitch(spawnCC, types).doSwitch(spawn.getBody());
+    new StatementSwitch(spawnCC).doSwitch(spawn.getBody());
     spawnCC.emitLn("coredsl.end");
     cc.emitLn("coredsl.spawn {\n%s}",
               spawnCC.getStringBuilder().toString().indent(N_SPACES));

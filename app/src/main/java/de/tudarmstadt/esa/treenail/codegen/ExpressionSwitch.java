@@ -36,10 +36,10 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
   private final ConstructionContext cc;
   private final ISATypes types;
 
-  ExpressionSwitch(ConstructionContext cc, ISATypes types) {
+  ExpressionSwitch(ConstructionContext cc) {
     this.ac = cc.getAnalysisContext();
     this.cc = cc;
-    this.types = types;
+    this.types = cc.getTypes();
   }
 
   class StoreSwitch extends CoreDslSwitch<MLIRValue> {
@@ -579,8 +579,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
         emitRhsCC = elseCC;
       }
       assert yieldConstCC != emitRhsCC;
-      var rhs =
-          new ExpressionSwitch(emitRhsCC, types).doSwitch(expr.getRight());
+      var rhs = new ExpressionSwitch(emitRhsCC).doSwitch(expr.getRight());
       var hwarithBoolRhs = convertIntToBool(rhs, emitRhsCC);
 
       var constToYield = yieldConstCC.makeConst(constValToYield, type);
@@ -753,9 +752,9 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     var elseCC = cc.createDerivedCC();
 
     var thenResult =
-        new ExpressionSwitch(thenCC, types).doSwitch(expr.getThenExpression());
+        new ExpressionSwitch(thenCC).doSwitch(expr.getThenExpression());
     var elseResult =
-        new ExpressionSwitch(elseCC, types).doSwitch(expr.getElseExpression());
+        new ExpressionSwitch(elseCC).doSwitch(expr.getElseExpression());
     if (type instanceof MLIRIntType intType) {
       thenResult = thenCC.makeCast(thenResult, intType);
       elseResult = elseCC.makeCast(elseResult, intType);

@@ -543,7 +543,7 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     var sb = new StringBuilder();
     var cc =
         new ConstructionContext(types, values, new AtomicInteger(0), ctx, sb);
-    new StatementSwitch(cc, types).doSwitch(behavior);
+    new StatementSwitch(cc).doSwitch(behavior);
     if (!cc.getTerminatorWasEmitted())
       cc.emitLn(fallbackTerminator);
     return sb.toString();

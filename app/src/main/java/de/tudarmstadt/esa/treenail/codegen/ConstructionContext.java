@@ -202,6 +202,8 @@ class ConstructionContext {
 
   AnalysisContext getAnalysisContext() { return ac; }
 
+  ISATypes getTypes() { return types; }
+
   StringBuilder getStringBuilder() { return sb; }
 
   // Create a ConstructionContext with a copy of the current value map
