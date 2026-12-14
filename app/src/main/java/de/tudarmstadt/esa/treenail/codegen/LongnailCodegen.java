@@ -16,7 +16,6 @@ import com.minres.coredsl.coreDsl.Declarator;
 import com.minres.coredsl.coreDsl.DescriptionContent;
 import com.minres.coredsl.coreDsl.Encoding;
 import com.minres.coredsl.coreDsl.EntityReference;
-import com.minres.coredsl.coreDsl.EnumTypeDeclaration;
 import com.minres.coredsl.coreDsl.Expression;
 import com.minres.coredsl.coreDsl.ExpressionInitializer;
 import com.minres.coredsl.coreDsl.FunctionDefinition;
@@ -26,9 +25,7 @@ import com.minres.coredsl.coreDsl.Instruction;
 import com.minres.coredsl.coreDsl.ListInitializer;
 import com.minres.coredsl.coreDsl.NamedEntity;
 import com.minres.coredsl.coreDsl.Statement;
-import com.minres.coredsl.coreDsl.StructTypeDeclaration;
 import com.minres.coredsl.coreDsl.TypeQualifier;
-import com.minres.coredsl.coreDsl.UnionTypeDeclaration;
 import com.minres.coredsl.type.AddressSpaceType;
 import com.minres.coredsl.type.ArrayType;
 import java.math.BigInteger;
@@ -152,28 +149,8 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
   private String emitISA(ISA isa, AnalysisContext ctx) {
     var sb = new StringBuilder();
 
-    var types = new ISATypes();
+    var types = new ISATypes(isa, ctx);
     sb.append(format("coredsl.isax \"%s\" {\n", isa.getName()));
-    for (var typeDecl : isa.getTypeDeclarations()) {
-      if (typeDecl instanceof StructTypeDeclaration structDecl) {
-        var members = new LinkedHashMap<String, MLIRType>();
-        for (var member : structDecl.getMembers()) {
-          assert !member.getQualifiers().contains(TypeQualifier.VOLATILE)
-              : "NYI: Volatile struct members";
-          var memberType =
-              types.mapType(ctx.getSpecifiedType(member.getType()));
-          for (var dtor : member.getDeclarators()) {
-            var memberName = dtor.getName();
-            members.put(memberName, memberType);
-          }
-        }
-        types.registerStructType(structDecl.getName(), members);
-      } else if (typeDecl instanceof UnionTypeDeclaration) {
-        assert false : "NYI: Unions";
-      } else if (typeDecl instanceof EnumTypeDeclaration) {
-        assert false : "NYI: Enums";
-      }
-    }
     for (var stmt : isa.getArchStateBody()) {
       if (!(stmt instanceof DeclarationStatement)) {
         System.out.println(
