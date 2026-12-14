@@ -1,6 +1,7 @@
 package de.tudarmstadt.esa.treenail.codegen;
 
-import com.minres.coredsl.type.CoreDslType;
+import static java.util.stream.Collectors.joining;
+
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -11,22 +12,10 @@ class MLIRStructType extends MLIRType {
 
   private static String
   createStructTypeString(LinkedHashMap<String, MLIRType> members) {
-    StringBuilder sb = new StringBuilder("!hw.struct<");
-    final int lastIdx = members.size() - 1;
-    int currIdx = 0;
-    for (var item : members.entrySet()) {
-      String key = item.getKey();
-      MLIRType val = item.getValue();
-      sb.append(key);
-      sb.append(": ");
-      sb.append(val);
-      if (currIdx != lastIdx) {
-        sb.append(", ");
-      }
-      ++currIdx;
-    }
-    sb.append(">");
-    return sb.toString();
+    return members.entrySet()
+        .stream()
+        .map(member -> member.getKey() + ": " + member.getValue())
+        .collect(joining(", ", "!hw.struct<", ">"));
   }
 
   MLIRStructType(LinkedHashMap<String, MLIRType> members) {

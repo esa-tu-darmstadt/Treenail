@@ -1,5 +1,7 @@
 package de.tudarmstadt.esa.treenail.codegen;
 
+import static java.util.stream.Collectors.joining;
+
 import com.minres.coredsl.analysis.AnalysisContext;
 import com.minres.coredsl.analysis.CoreDslConstantExpressionEvaluator;
 import com.minres.coredsl.coreDsl.Expression;
@@ -105,17 +107,8 @@ class ConstructionContext {
       }
     }
     var res = makeAnonymousValue(type);
-    emit("%s = hw.struct_create (", res);
-    final int last = vals.size() - 1;
-    int currIdx = 0;
-    for (var mlirVal : vals) {
-      emit("%s", mlirVal);
-      if (currIdx != last) {
-        emit(", ");
-      }
-      ++currIdx;
-    }
-    emitLn(") : %s", type);
+    emitLn("%s = hw.struct_create (%s) : %s", res,
+           vals.stream().map(Object::toString).collect(joining(", ")), type);
     return res;
   }
 

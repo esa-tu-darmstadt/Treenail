@@ -14,11 +14,7 @@ class MLIRSignlessIntType extends MLIRType {
   }
 
   public static MLIRSignlessIntType getType(int width) {
-    if (!types.containsKey(width)) {
-      var res = new MLIRSignlessIntType(width);
-      types.put(width, res);
-    }
-    return types.get(width);
+    return types.computeIfAbsent(width, MLIRSignlessIntType::new);
   }
 
   public String toString() { return "i" + width; }

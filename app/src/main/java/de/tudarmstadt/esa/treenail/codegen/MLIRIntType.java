@@ -22,10 +22,7 @@ class MLIRIntType extends MLIRType {
 
   static MLIRIntType getType(int width, boolean isSigned) {
     var map = isSigned ? signedTypes : unsignedTypes;
-    if (!map.containsKey(width)) {
-      map.put(width, new MLIRIntType(width, isSigned));
-    }
-    return map.get(width);
+    return map.computeIfAbsent(width, w -> new MLIRIntType(w, isSigned));
   }
 
   static MLIRIntType mapType(CoreDslType type) {
