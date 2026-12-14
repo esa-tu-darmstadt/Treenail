@@ -21,8 +21,8 @@ class ForLoopAnalyzer {
     abstract void negate();
     // Return whether the value may be negative
     abstract boolean mayBeNegative();
-    abstract MLIRType getType();
-    abstract MLIRValue getAsMLIRValue(MLIRType type);
+    abstract MLIRIntType getType();
+    abstract MLIRValue getAsMLIRValue(MLIRIntType type);
   };
 
   private static final class ConstValue extends ConstOrRuntimeValue {
@@ -55,13 +55,13 @@ class ForLoopAnalyzer {
     }
 
     @Override
-    MLIRType getType() {
+    MLIRIntType getType() {
       return MLIRIntType.determineType(value);
     }
 
     @Override
-    MLIRValue getAsMLIRValue(MLIRType type) {
-      return cc.makeHWConst(value, ((MLIRIntType)type).width);
+    MLIRValue getAsMLIRValue(MLIRIntType type) {
+      return cc.makeHWConst(value, type.width);
     }
   }
 
@@ -90,7 +90,7 @@ class ForLoopAnalyzer {
     void negate() {
       var zeroIntType = MLIRIntType.getType(1, false);
       var zero = cc.makeConst(BigInteger.ZERO, zeroIntType);
-      var currValueIntType = (MLIRIntType)currValue.type;
+      var currValueIntType = currValue.getIntType();
       int resWidth = currValueIntType.isSigned ? currValueIntType.width
                                                : currValueIntType.width + 1;
       var resultType = MLIRIntType.getType(resWidth, true);
@@ -103,17 +103,17 @@ class ForLoopAnalyzer {
 
     @Override
     boolean mayBeNegative() {
-      return ((MLIRIntType)currValue.type).isSigned;
+      return getType().isSigned;
     }
 
     @Override
-    MLIRType getType() {
-      return currValue.type;
+    MLIRIntType getType() {
+      return currValue.getIntType();
     }
 
     @Override
-    MLIRValue getAsMLIRValue(MLIRType type) {
-      return cc.makeSignlessCast(currValue, ((MLIRIntType)type).width);
+    MLIRValue getAsMLIRValue(MLIRIntType type) {
+      return cc.makeSignlessCast(currValue, type.width);
     }
   }
 

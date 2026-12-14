@@ -263,8 +263,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
       // For an empty switch statement, there is nothing to do
       return this;
     }
-    assert condVal.type instanceof MLIRIntType;
-    var condValIntType = (MLIRIntType)condVal.type;
+    var condValIntType = condVal.getIntType();
     // The case values need to fit into a signed n bit integer, so if we have
     // an unsigned value, the max value of that type may be a case value,
     // which is not representable as n bit signed integer
@@ -540,9 +539,9 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var expectedIterType = MLIRIntType.mapType(ac.getDeclaredType(iterVar));
 
     // Find minimal common type for initAna.value, actionAna.step, condAna.bound
-    var minTypeInit = (MLIRIntType)initValue.getType();
-    var minTypeStep = (MLIRIntType)stepVal.getType();
-    var minTypeBound = (MLIRIntType)bound.getType();
+    var minTypeInit = initValue.getType();
+    var minTypeStep = stepVal.getType();
+    var minTypeBound = bound.getType();
 
     var isActualSigned =
         minTypeInit.isSigned || minTypeStep.isSigned || minTypeBound.isSigned;

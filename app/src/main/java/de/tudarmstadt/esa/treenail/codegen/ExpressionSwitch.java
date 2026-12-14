@@ -366,10 +366,8 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       var lhsVal = doSwitch(lhs);
 
       var binOpr = opr.substring(0, opr.length() - 1);
-      assert lhsVal.type instanceof MLIRIntType;
-      assert rhsVal.type instanceof MLIRIntType;
-      var lhsTy = (MLIRIntType)lhsVal.type;
-      var rhsTy = (MLIRIntType)rhsVal.type;
+      var lhsTy = lhsVal.getIntType();
+      var rhsTy = rhsVal.getIntType();
 
       // The result type of the underlying binary op cannot be queried from the
       // analysis context, so we have to manually compute it again here.
@@ -514,8 +512,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
 
   private static MLIRValue convertIntToBool(MLIRValue value,
                                             ConstructionContext cc) {
-    assert value.type instanceof MLIRIntType;
-    var valIntType = (MLIRIntType)value.type;
+    var valIntType = value.getIntType();
     if (valIntType.isSigned || valIntType.width > 1) {
       var zero = cc.makeConst(BigInteger.ZERO, valIntType);
       var valueAsBool = cc.makeAnonymousValue(MLIRSignlessIntType.getType(1));
@@ -598,8 +595,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
   public static MLIRValue emitIncrementOrDecrement(ConstructionContext cc,
                                                    MLIRValue value,
                                                    boolean decrement) {
-    assert value.type instanceof MLIRIntType;
-    var valueType = (MLIRIntType)value.type;
+    var valueType = value.getIntType();
     var type = getType(valueType.width + 1, valueType.isSigned || decrement);
     var one = cc.makeConst(BigInteger.ONE, getType(1, false));
     return emitBinaryOp(cc, binaryOperatorMap.get(decrement ? "-" : "+"), type,
@@ -660,14 +656,10 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
 
     var head = doSwitch(parts.get(0));
     for (int i = 1; i < parts.size(); ++i) {
-      assert head.type instanceof MLIRIntType;
       var next = doSwitch(parts.get(i));
-      assert next.type instanceof MLIRIntType;
-      var nextIntType = (MLIRIntType)next.type;
-      var headIntType = (MLIRIntType)head.type;
-      head = emitBinaryOp(cc, "coredsl.concat",
-                          getType(headIntType.width + nextIntType.width, false),
-                          head, next);
+      var width = head.getIntType().width + next.getIntType().width;
+      head =
+          emitBinaryOp(cc, "coredsl.concat", getType(width, false), head, next);
     }
 
     return head;

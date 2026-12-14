@@ -87,8 +87,7 @@ class EncodingFieldSwitch extends CoreDslSwitch<String> {
       var parts = e.getValue();
       int width = 0;
       for (var v : parts) {
-        assert v.val.type instanceof MLIRIntType;
-        width += ((MLIRIntType)v.val.type).width;
+        width += v.val.getIntType().width;
       }
       var type = MLIRIntType.getType(width, false);
       var targetValue = new MLIRValue(e.getKey(), type);
@@ -135,12 +134,8 @@ class EncodingFieldSwitch extends CoreDslSwitch<String> {
         }
 
         if (tmpVal != null) {
-          assert tmpVal.type instanceof MLIRIntType;
-          assert partVal.type instanceof MLIRIntType;
-          var tmpValIntType = (MLIRIntType)tmpVal.type;
-          var partValIntType = (MLIRIntType)partVal.type;
           var tmpType = MLIRIntType.getType(
-              tmpValIntType.width + partValIntType.width, false);
+              tmpVal.getIntType().width + partVal.getIntType().width, false);
           var newTmpVar = new MLIRValue(UNIQUE_PREFIX + tmpValCnt++, tmpType);
           splitValueDefStmts.add(newTmpVar + " = coredsl.concat " + partVal +
                                  ", " + tmpVal + " : " + partVal.type + ", " +

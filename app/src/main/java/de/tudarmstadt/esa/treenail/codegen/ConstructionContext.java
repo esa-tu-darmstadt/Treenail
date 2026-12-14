@@ -154,9 +154,8 @@ class ConstructionContext {
   }
 
   MLIRValue makeSignlessCast(MLIRValue value, int newWidth) {
-    assert value.type instanceof MLIRIntType;
-    var intType = (MLIRIntType)value.type;
-    assert intType.width <= newWidth : "Possibly unintended truncation";
+    assert value.getIntType().width <= newWidth
+        : "Possibly unintended truncation";
     var result = makeAnonymousValue(MLIRSignlessIntType.getType(newWidth));
     emitLn("%s = hwarith.cast %s : (%s) -> %s", result, value, value.type,
            result.type);
