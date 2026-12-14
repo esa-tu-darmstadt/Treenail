@@ -105,17 +105,17 @@ class AliasAnalysis {
 
   private static boolean containsOneOf(Expression expr,
                                        HashSet<NamedEntity> entities) {
+    // Strip all index and member accesses to get to the accessed entity
     // NOTE: There is no need to inspect the contents of the access, because
     // if there is something like 'arr[i++]', it will be visited later
-    while (expr instanceof IndexAccessExpression indexAccess) {
-      expr = indexAccess.getTarget();
-    }
-    // For now, we are only checking integer values here, as ForLoopAnalyzer
-    // ignores more complicated expressions as bounds
-    // TODO: This won't work if ForLoopAnalyzer accepts more complicated
-    // expressions as loop bounds (e.g. "i < aStruct.intMember")
-    if (expr instanceof MemberAccessExpression) {
-      return false;
+    while (true) {
+      if (expr instanceof IndexAccessExpression indexAccess) {
+        expr = indexAccess.getTarget();
+      } else if (expr instanceof MemberAccessExpression memberAccess) {
+        expr = memberAccess.getTarget();
+      } else {
+        break;
+      }
     }
     assert expr instanceof EntityReference;
     EntityReference entityReference = (EntityReference)expr;
