@@ -229,50 +229,22 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       final var accessType = types.mapType(ac.getExpressionType(memberAccess));
       final boolean isTopLevel = !isNestedLvalue;
       final String memberName = memberAccess.getDeclarator().getName();
-      MLIRValue resultValue = null;
+      MLIRValue structVal;
       if (memberAccess.getTarget() instanceof EntityReference targetEntityRef) {
         var targetEntity = targetEntityRef.getTarget();
-        var entityVal = cc.getValue(targetEntity);
-        var declaredType = ac.getDeclaredType(targetEntity);
-        var structType = types.mapStructType(declaredType);
-        assert declaredType.isStructType()
-            : "NYI: Member access to union registers";
-        final boolean isArchitecturalState = entityVal == null;
-        if (isArchitecturalState) {
-          entityVal = cc.makeAnonymousValue(structType);
-          cc.emitLn("%s = coredsl.get @%s : %s", entityVal,
-                    targetEntity.getName(), structType);
-        }
-        resultValue = entityVal;
-        // If this is top level, we don't need to extract the member because we
-        // can write it directly
-        if (!isTopLevel) {
-          resultValue =
-              cc.makeAnonymousValue(structType.getMemberType(memberName));
-          cc.emitLn("%s = hw.struct_extract %s[\"%s\"] : %s", resultValue,
-                    entityVal, memberName, entityVal.type);
-        }
-        assert entityVal != null;
+        structVal = cc.getOrLoad(targetEntity);
         storeStack.push(new DirectNamedEntityStore(targetEntity));
-        storeStack.push(new StructMemberStore(entityVal, memberName));
       } else {
         isNestedLvalue = true;
-        var valueToStore = doSwitch(memberAccess.getTarget());
-        assert valueToStore.type instanceof MLIRStructType;
-        if (!isTopLevel) {
-          var structType = (MLIRStructType)valueToStore.type;
-          resultValue =
-              cc.makeAnonymousValue(structType.getMemberType(memberName));
-          cc.emitLn("%s = hw.struct_extract %s[\"%s\"] : %s", resultValue,
-                    valueToStore, memberName, valueToStore.type);
-        }
-        storeStack.push(new StructMemberStore(valueToStore, memberName));
+        structVal = doSwitch(memberAccess.getTarget());
       }
+      storeStack.push(new StructMemberStore(structVal, memberName));
+      // If this is top level, we don't need to extract the member because we
+      // can write it directly
       if (isTopLevel) {
         return resolveStoreStack(accessType);
       }
-      assert resultValue != null;
-      return resultValue;
+      return cc.makeStructExtract(structVal, memberName);
     }
 
     @Override
@@ -725,15 +697,8 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
   public MLIRValue
   caseMemberAccessExpression(MemberAccessExpression memberAccess) {
     var targetStruct = doSwitch(memberAccess.getTarget());
-    assert targetStruct.type instanceof MLIRStructType
-        : "NYI: union member access";
-    var structType = (MLIRStructType)targetStruct.type;
     var memberName = memberAccess.getDeclarator().getName();
-    var resultType = structType.getMemberType(memberName);
-    var resultVal = cc.makeAnonymousValue(resultType);
-    cc.emitLn("%s = hw.struct_extract %s[\"%s\"] : %s", resultVal, targetStruct,
-              memberName, structType);
-    return resultVal;
+    return cc.makeStructExtract(targetStruct, memberName);
   }
 
   @Override

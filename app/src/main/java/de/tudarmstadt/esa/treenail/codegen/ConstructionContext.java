@@ -119,6 +119,16 @@ class ConstructionContext {
     return res;
   }
 
+  MLIRValue makeStructExtract(MLIRValue structValue, String memberName) {
+    assert structValue.type instanceof MLIRStructType
+        : "NYI: union member access";
+    var structType = (MLIRStructType)structValue.type;
+    var result = makeAnonymousValue(structType.getMemberType(memberName));
+    emitLn("%s = hw.struct_extract %s[\"%s\"] : %s", result, structValue,
+           memberName, structType);
+    return result;
+  }
+
   MLIRValue makeConst(BigInteger value, MLIRIntType type) {
     assert !(value instanceof TypedBigInteger);
     var result = makeAnonymousValue(type);
