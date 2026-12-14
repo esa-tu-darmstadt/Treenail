@@ -10,7 +10,6 @@ import com.minres.coredsl.type.ArrayType;
 import com.minres.coredsl.type.IntegerType;
 import com.minres.coredsl.util.TypedBigInteger;
 import java.math.BigInteger;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -94,21 +93,21 @@ class ConstructionContext {
                          type);
   }
 
-  MLIRValue makeZeroedStruct(MLIRStructType type) {
-    var members = type.getMembers();
-    var vals = new ArrayList<MLIRValue>();
-    for (var memberType : members.values()) {
-      if (memberType instanceof MLIRIntType intType) {
-        vals.add(makeConst(BigInteger.ZERO, intType));
-      } else if (memberType instanceof MLIRStructType structType) {
-        vals.add(makeZeroedStruct(structType));
-      } else {
-        assert false : "NYI: Array or union struct members";
-      }
-    }
+  // Create a value of the given type with all of its bits set to zero
+  MLIRValue makeZero(MLIRType type) {
+    if (type instanceof MLIRIntType intType)
+      return makeConst(BigInteger.ZERO, intType);
+
+    assert type instanceof MLIRStructType : "NYI: Array or union values";
+    var structType = (MLIRStructType)type;
+    var members = structType.getMembers()
+                      .values()
+                      .stream()
+                      .map(this::makeZero)
+                      .map(Object::toString)
+                      .collect(joining(", "));
     var res = makeAnonymousValue(type);
-    emitLn("%s = hw.struct_create (%s) : %s", res,
-           vals.stream().map(Object::toString).collect(joining(", ")), type);
+    emitLn("%s = hw.struct_create (%s) : %s", res, members, type);
     return res;
   }
 
@@ -132,7 +131,7 @@ class ConstructionContext {
   MLIRValue makeHWConst(BigInteger value, int bitWidth) {
     assert !(value instanceof TypedBigInteger);
     var result = makeAnonymousValue(MLIRSignlessIntType.getType(bitWidth));
-    emitLn("%s = hw.constant %d : i%d", result, value, bitWidth);
+    emitLn("%s = hw.constant %d : %s", result, value, result.type);
     return result;
   }
 

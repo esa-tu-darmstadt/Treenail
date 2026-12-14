@@ -73,39 +73,19 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
     for (var dtor : decl.getDeclarators()) {
       assert ac.getStorageClass(dtor) == StorageClass.local;
-      var type = ac.getDeclaredType(dtor);
-      if (type.isIntegerType()) {
-        var init = dtor.getInitializer();
-        if (init == null) {
-          // Spec: Unitialized variables have an undefined value. It simplifies
-          // IR construction if we just assume them to be zero. Unnecessary
-          // const ops will be canonicalized away later in MLIR.
-          var zero = cc.makeConst(BigInteger.ZERO, MLIRIntType.mapType(type));
-          cc.setValue(dtor, zero);
-          continue;
-        }
-
-        assert init instanceof ExpressionInitializer : ("NYI: List "
-                                                        + "initializers");
-        var value =
-            exprSwitch.doSwitch(((ExpressionInitializer)init).getValue());
-        var castValue = cc.makeCast(value, MLIRIntType.mapType(type));
-        cc.setValue(dtor, castValue);
-      } else if (type.isStructType()) {
-        var mlirType = types.mapStructType(type);
-        var init = dtor.getInitializer();
-        if (init instanceof ExpressionInitializer exprInit) {
-          var val = new ExpressionSwitch(cc).doSwitch(exprInit.getValue());
-          cc.setValue(dtor, val);
-        } else if (init != null) {
-          assert false : "NYI: List Initializers";
-        } else {
-          var zeroedValue = cc.makeZeroedStruct(mlirType);
-          cc.setValue(dtor, zeroedValue);
-        }
-      } else {
-        assert false : "NYI: local arrays and unions";
+      var type = types.mapType(ac.getDeclaredType(dtor));
+      var init = dtor.getInitializer();
+      if (init == null) {
+        // Spec: Unitialized variables have an undefined value. It simplifies IR
+        // construction if we just assume them to be zero. Unnecessary const ops
+        // will be canonicalized away later in MLIR.
+        cc.setValue(dtor, cc.makeZero(type));
+        continue;
       }
+
+      assert init instanceof ExpressionInitializer : "NYI: List initializers";
+      var value = exprSwitch.doSwitch(((ExpressionInitializer)init).getValue());
+      cc.setValue(dtor, cc.makeCast(value, type));
     }
 
     return this;
