@@ -133,10 +133,15 @@ class ConstructionContext {
     return result;
   }
 
-  MLIRValue makeCast(MLIRValue value, MLIRIntType type) {
+  // Cast the value to the given type. Only integer types can actually be
+  // converted, all other types (e.g. structs) must already match.
+  MLIRValue makeCast(MLIRValue value, MLIRType type) {
     if (type == value.type)
       return value;
 
+    assert type instanceof MLIRIntType && value.type instanceof MLIRIntType
+        : "Cannot cast " +
+          value.type + " to " + type;
     var result = makeAnonymousValue(type);
     emitLn("%s = coredsl.cast %s : %s to %s", result, value, value.type, type);
     return result;

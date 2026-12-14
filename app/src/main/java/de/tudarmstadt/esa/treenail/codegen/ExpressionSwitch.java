@@ -164,9 +164,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     public MLIRValue caseEntityReference(EntityReference reference) {
       var entity = reference.getTarget();
       var type = types.mapType(ac.getDeclaredType(entity));
-      var castValue = type instanceof MLIRIntType intType
-                          ? cc.makeCast(newValue, intType)
-                          : newValue;
+      var castValue = cc.makeCast(newValue, type);
 
       if (cc.hasValue(entity)) {
         // It's a local variable, just put it in the value map.
@@ -181,9 +179,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     }
 
     private MLIRValue resolveStoreStack(MLIRType storedValueType) {
-      var castValue = storedValueType instanceof MLIRIntType intType
-                          ? cc.makeCast(newValue, intType)
-                          : newValue;
+      var castValue = cc.makeCast(newValue, storedValueType);
       var toStore = castValue;
 
       assert !storeStack.empty();
@@ -753,14 +749,12 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
 
     var thenResult =
         new ExpressionSwitch(thenCC).doSwitch(expr.getThenExpression());
+    var thenRetVal = thenCC.makeCast(thenResult, type);
     var elseResult =
         new ExpressionSwitch(elseCC).doSwitch(expr.getElseExpression());
-    if (type instanceof MLIRIntType intType) {
-      thenResult = thenCC.makeCast(thenResult, intType);
-      elseResult = elseCC.makeCast(elseResult, intType);
-    }
+    var elseRetVal = elseCC.makeCast(elseResult, type);
     var retVal = emitConditionalWithSideEffects(cc, cast, thenCC, elseCC,
-                                                thenResult, elseResult);
+                                                thenRetVal, elseRetVal);
     assert retVal.type == type;
     return retVal;
   }
@@ -789,13 +783,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     var argTys = funcTy.getParamTypes().stream().map(types::mapType).toList();
     var argsCastStr = Streams
                           .zip(args.stream(), argTys.stream(),
-                               (arg, ty) -> {
-                                 if (ty instanceof MLIRIntType intTy) {
-                                   return cc.makeCast(arg, intTy);
-                                 } else {
-                                   return arg;
-                                 }
-                               })
+                               (arg, ty) -> cc.makeCast(arg, ty))
                           .map(Object::toString)
                           .collect(joining(", "));
     var argTysStr =

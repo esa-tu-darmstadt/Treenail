@@ -139,10 +139,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
     var sig = ac.getFunctionSignature((FunctionDefinition)funcDef);
     var retTy = types.mapType(sig.getReturnType());
-    var retVal = exprSwitch.doSwitch(expr);
-    if (retTy instanceof MLIRIntType retIntType) {
-      retVal = cc.makeCast(retVal, retIntType);
-    }
+    var retVal = cc.makeCast(exprSwitch.doSwitch(expr), retTy);
     cc.emitLn("return %s : %s", retVal, retTy);
     cc.setTerminatorWasEmitted();
     return this;
