@@ -45,23 +45,22 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
   class StoreSwitch extends CoreDslSwitch<MLIRValue> {
     private final MLIRValue newValue;
     private boolean isNestedLvalue = false;
-    private static abstract class StoreOperation {
-      abstract MLIRValue emitStore(ConstructionContext cc, MLIRValue toStore);
+    // A store that is emitted once the whole lvalue has been visited. It writes
+    // `toStore` to its destination and returns the value that the next store on
+    // the stack has to write.
+    private sealed interface StoreOperation {
+      MLIRValue emitStore(ConstructionContext cc, MLIRValue toStore);
     }
 
-    private static final class BitFieldIntermediateStore
-        extends StoreOperation {
-      MLIRValue modifiedValue;
-      MLIRType accessType;
-      RangeAnalyzer.RangeResult index;
-      BitFieldIntermediateStore(RangeAnalyzer.RangeResult index,
-                                MLIRValue modifiedValue, MLIRType accessType) {
-        this.modifiedValue = modifiedValue;
-        this.accessType = accessType;
-        this.index = index;
-      }
+    // A store that writes to a NamedEntity and thereby ends a chain of stores
+    private sealed interface NamedEntityStore extends StoreOperation {}
 
-      MLIRValue emitStore(ConstructionContext cc, MLIRValue toStore) {
+    private record BitFieldStore(MLIRValue modifiedValue,
+                                 RangeAnalyzer.RangeResult index,
+                                 MLIRType accessType)
+        implements StoreOperation {
+      @Override
+      public MLIRValue emitStore(ConstructionContext cc, MLIRValue toStore) {
         var resVal = cc.makeAnonymousValue(modifiedValue.type);
         cc.emitLn("%s = coredsl.bitset %s[%s] = %s : (%s, %s) -> %s", resVal,
                   modifiedValue, index, toStore, modifiedValue.type, accessType,
@@ -70,49 +69,23 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       }
     }
 
-    private static final class BitFieldNamedEntityStore extends StoreOperation {
-      NamedEntity destEntity;
-      MLIRType destEntityType;
-      RangeAnalyzer.RangeResult index;
-      MLIRValue bitAccessOldValue;
-      MLIRIntType accessType;
-      BitFieldNamedEntityStore(NamedEntity destEntity, MLIRType destEntityType,
-                               RangeAnalyzer.RangeResult index,
-                               MLIRValue bitAccessOldValue,
-                               MLIRIntType accessType) {
-        this.destEntity = destEntity;
-        this.destEntityType = destEntityType;
-        this.index = index;
-        this.bitAccessOldValue = bitAccessOldValue;
-        this.accessType = accessType;
-      }
-      MLIRValue emitStore(ConstructionContext cc, MLIRValue toStore) {
-        var updatedValue = cc.makeAnonymousValue(destEntityType);
-        cc.emitLn("%s = coredsl.bitset %s[%s] = %s : (%s, %s) -> %s",
-                  updatedValue, bitAccessOldValue, index, toStore,
-                  destEntityType, accessType, updatedValue.type);
-        if (cc.hasValue(destEntity)) {
-          cc.setValue(destEntity, updatedValue);
-        } else {
-          cc.emitLn("coredsl.set @%s = %s : %s", destEntity.getName(),
-                    updatedValue, destEntityType);
-        }
-        return updatedValue;
+    private record StructMemberStore(MLIRValue structVal, String memberName)
+        implements StoreOperation {
+      @Override
+      public MLIRValue emitStore(ConstructionContext cc, MLIRValue toStore) {
+        var resultValue = cc.makeAnonymousValue(structVal.type);
+        cc.emitLn("%s = hw.struct_inject %s[\"%s\"], %s : %s", resultValue,
+                  structVal, memberName, toStore, structVal.type);
+        return resultValue;
       }
     }
 
-    private static final class ArrayNamedEntityStore extends StoreOperation {
-      NamedEntity destEntity;
-      MLIRType accessType;
-      RangeAnalyzer.RangeResult index;
-      ArrayNamedEntityStore(NamedEntity destEntity, MLIRType accessType,
-                            RangeAnalyzer.RangeResult index) {
-        this.destEntity = destEntity;
-        this.accessType = accessType;
-        this.index = index;
-      }
-
-      MLIRValue emitStore(ConstructionContext cc, MLIRValue toStore) {
+    private record ArrayNamedEntityStore(NamedEntity destEntity,
+                                         RangeAnalyzer.RangeResult index,
+                                         MLIRType accessType)
+        implements NamedEntityStore {
+      @Override
+      public MLIRValue emitStore(ConstructionContext cc, MLIRValue toStore) {
         assert !cc.hasValue(destEntity) : "NYI: local arrays";
         cc.emitLn("coredsl.set @%s[%s] = %s : %s", destEntity.getName(), index,
                   toStore, accessType);
@@ -120,39 +93,12 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       }
     }
 
-    private static final class DirectNamedEntityStore extends StoreOperation {
-      NamedEntity destEntity;
-      MLIRType type;
-
-      DirectNamedEntityStore(NamedEntity destEntity, MLIRType type) {
-        this.destEntity = destEntity;
-        this.type = type;
-      }
-
-      MLIRValue emitStore(ConstructionContext cc, MLIRValue value) {
-        if (!cc.hasValue(destEntity)) {
-          cc.emitLn("coredsl.set @%s = %s : %s", destEntity.getName(), value,
-                    type);
-        } else {
-          cc.setValue(destEntity, value);
-        }
-        return value;
-      }
-    }
-
-    private static final class StructMemberStore extends StoreOperation {
-      MLIRValue structVal;
-      String memberName;
-      StructMemberStore(MLIRValue structVal, String memberName) {
-        this.structVal = structVal;
-        this.memberName = memberName;
-      }
-
-      MLIRValue emitStore(ConstructionContext cc, MLIRValue toStore) {
-        var resultValue = cc.makeAnonymousValue(structVal.type);
-        cc.emitLn("%s = hw.struct_inject %s[\"%s\"], %s : %s", resultValue,
-                  structVal, memberName, toStore, structVal.type);
-        return resultValue;
+    private record DirectNamedEntityStore(NamedEntity destEntity)
+        implements NamedEntityStore {
+      @Override
+      public MLIRValue emitStore(ConstructionContext cc, MLIRValue toStore) {
+        cc.setOrStore(destEntity, toStore);
+        return toStore;
       }
     }
 
@@ -165,16 +111,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       var entity = reference.getTarget();
       var type = types.mapType(ac.getDeclaredType(entity));
       var castValue = cc.makeCast(newValue, type);
-
-      if (cc.hasValue(entity)) {
-        // It's a local variable, just put it in the value map.
-        cc.setValue(entity, castValue);
-        return castValue;
-      }
-
-      // Otherwise, we update an architectural state element and have to emit a
-      // `coredsl.set`.
-      cc.emitLn("coredsl.set @%s = %s : %s", entity.getName(), castValue, type);
+      cc.setOrStore(entity, castValue);
       return castValue;
     }
 
@@ -183,9 +120,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       var toStore = castValue;
 
       assert !storeStack.empty();
-      assert storeStack.firstElement() instanceof ArrayNamedEntityStore ||
-          storeStack.firstElement() instanceof BitFieldNamedEntityStore ||
-          storeStack.firstElement() instanceof DirectNamedEntityStore
+      assert storeStack.firstElement() instanceof NamedEntityStore
           : "Last emitted store must store to a NamedEntity";
       while (!storeStack.isEmpty()) {
         final StoreOperation store = storeStack.pop();
@@ -215,9 +150,8 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
         assert ac.getDeclaredType(entity) == targetType;
         var isLocal = cc.hasValue(entity);
 
-        MLIRValue bitAccessOldValue = null;
         if (isBitAccess) {
-          bitAccessOldValue = cc.getOrLoad(entity);
+          var bitAccessOldValue = cc.getOrLoad(entity);
 
           if (!isTopLevel) {
             var resValue = cc.makeAnonymousValue(accessType);
@@ -226,6 +160,10 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
                       accessType);
             returnValue = resValue;
           }
+          // Insert the bits into the old value, then write back the result
+          storeStack.push(new DirectNamedEntityStore(entity));
+          storeStack.push(
+              new BitFieldStore(bitAccessOldValue, index, accessType));
         } else {
           assert !isLocal : "NYI: local arrays";
           if (!isTopLevel) {
@@ -234,18 +172,8 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
                       entity.getName(), index, accessType);
             returnValue = writtenValue;
           }
+          storeStack.push(new ArrayNamedEntityStore(entity, index, accessType));
         }
-        StoreOperation finalStore;
-        if (isBitAccess) {
-          final var entityType =
-              MLIRIntType.mapType(ac.getDeclaredType(entity));
-          finalStore = new BitFieldNamedEntityStore(entity, entityType, index,
-                                                    bitAccessOldValue,
-                                                    (MLIRIntType)accessType);
-        } else {
-          finalStore = new ArrayNamedEntityStore(entity, accessType, index);
-        }
-        storeStack.push(finalStore);
       } else {
         // For nested IndexAccessExpressions, we need to generate code like
         // this:
@@ -279,7 +207,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
 
         StoreOperation op;
         if (isBitAccess) {
-          op = new BitFieldIntermediateStore(index, valueToStore, accessType);
+          op = new BitFieldStore(valueToStore, index, accessType);
         } else {
           // TODO: This can only be implemented when multi dimensional arrays
           // are implemented, which is only possible with local arrays
@@ -325,7 +253,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
                     entityVal, memberName, entityVal.type);
         }
         assert entityVal != null;
-        storeStack.push(new DirectNamedEntityStore(targetEntity, structType));
+        storeStack.push(new DirectNamedEntityStore(targetEntity));
         storeStack.push(new StructMemberStore(entityVal, memberName));
       } else {
         isNestedLvalue = true;

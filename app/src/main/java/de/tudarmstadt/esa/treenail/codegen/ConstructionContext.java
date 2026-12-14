@@ -181,6 +181,17 @@ class ConstructionContext {
     return mlirValue;
   }
 
+  // Counterpart to getOrLoad: Either update the MLIR value that represents a
+  // local value or write the value using coredsl.set if the entity is
+  // architectural state
+  void setOrStore(NamedEntity entity, MLIRValue value) {
+    if (hasValue(entity)) {
+      setValue(entity, value);
+    } else {
+      emitLn("coredsl.set @%s = %s : %s", entity.getName(), value, value.type);
+    }
+  }
+
   void emit(String format, Object... args) {
     sb.append(String.format(format, args));
   }
