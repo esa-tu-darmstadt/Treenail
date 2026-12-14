@@ -276,10 +276,8 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
       var structType = types.mapStructType(type);
       return format("coredsl.register %s%s%s @%s : %s%s\n", protoStr, constStr,
                     volatileStr, name, structType, attrStr);
-    } else {
-      assert false : "NYI: Union / Enum registers";
     }
-    assert false : "Should be unreachable";
+    assert false : "NYI: Union / Enum registers";
     return null;
   }
 
@@ -491,8 +489,8 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     return " {" + String.join(", ", attrEntries) + "} " + enc;
   }
 
-  public String emitAlwaysBlock(AlwaysBlock always, AnalysisContext ctx,
-                                List<Attribute> commonAttrs, ISATypes types) {
+  private String emitAlwaysBlock(AlwaysBlock always, AnalysisContext ctx,
+                                 List<Attribute> commonAttrs, ISATypes types) {
     var sb = new StringBuilder();
 
     Map<NamedEntity, MLIRValue> values = new LinkedHashMap<>();
@@ -509,14 +507,14 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     return sb.toString();
   }
 
-  public String emitBehavior(Statement behavior, AnalysisContext ctx,
-                             Map<NamedEntity, MLIRValue> values,
-                             ISATypes types) {
+  private String emitBehavior(Statement behavior, AnalysisContext ctx,
+                              Map<NamedEntity, MLIRValue> values,
+                              ISATypes types) {
     return emitBehavior(behavior, ctx, values, types, "coredsl.end");
   }
-  public String emitBehavior(Statement behavior, AnalysisContext ctx,
-                             Map<NamedEntity, MLIRValue> values, ISATypes types,
-                             String fallbackTerminator) {
+  private String emitBehavior(Statement behavior, AnalysisContext ctx,
+                              Map<NamedEntity, MLIRValue> values,
+                              ISATypes types, String fallbackTerminator) {
     var sb = new StringBuilder();
     var cc =
         new ConstructionContext(types, values, new AtomicInteger(0), ctx, sb);
