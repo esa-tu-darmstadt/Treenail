@@ -22,6 +22,7 @@ import com.minres.coredsl.coreDsl.ParenthesisExpression;
 import com.minres.coredsl.coreDsl.PostfixExpression;
 import com.minres.coredsl.coreDsl.PrefixExpression;
 import com.minres.coredsl.coreDsl.util.CoreDslSwitch;
+import com.minres.coredsl.type.ArrayType;
 import java.math.BigInteger;
 import java.util.AbstractMap;
 import java.util.ArrayDeque;
@@ -76,10 +77,25 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
               index, value.type, result.type);
   }
 
+  // The reference to the element(s) of an architectural state item
+  private String formatElementRef(NamedEntity entity,
+                                  RangeAnalyzer.RangeResult index) {
+    // The dialect does not accept an index for a register array with a single
+    // element, as there is nothing to select.
+    if (ac.getDeclaredType(entity) instanceof ArrayType arrayType &&
+        arrayType.count == 1) {
+      assert index.base() == null && index.from().signum() == 0 &&
+          (index.to() == null || index.to().signum() == 0)
+          : "Access exceeds the single element of " + entity.getName();
+      return "@" + entity.getName();
+    }
+    return String.format("@%s[%s]", entity.getName(), index);
+  }
+
   private void emitElementGet(MLIRValue result, NamedEntity entity,
                               RangeAnalyzer.RangeResult index) {
-    cc.emitLn("%s = coredsl.get @%s[%s] : %s", result, entity.getName(), index,
-              result.type);
+    cc.emitLn("%s = coredsl.get %s : %s", result,
+              formatElementRef(entity, index), result.type);
   }
 
   // An lvalue that is evaluated exactly once, so that its side effects (e.g.
@@ -222,7 +238,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       var type = types.mapExpressionType(access);
       return new Level(type, needsValue -> {
         stores.push(toStore -> {
-          cc.emitLn("coredsl.set @%s[%s] = %s : %s", entity.getName(), index,
+          cc.emitLn("coredsl.set %s = %s : %s", formatElementRef(entity, index),
                     toStore, toStore.type);
           return toStore;
         });

@@ -1916,6 +1916,23 @@ class AppTest {
   }
 
   @Test
+  void singleElementRegisterArraysAreAccessedWithoutIndex() throws IOException {
+    var mlirCode = generateMLIR("register unsigned<8> R1[1];", """
+        unsigned<5> i = rs1;
+        R1[0] = 1;
+        R1[i++] += 2;
+        X[i] = R1[0];
+        """);
+    assertTrue(mlirCode.contains("  coredsl.register local @R1[1] : ui8\n"));
+    assertTrue(mlirCode.contains(" = coredsl.get @R1 : ui8\n"));
+    assertTrue(mlirCode.contains("coredsl.set @R1 = %"));
+    // The dialect does not accept any index, but i is still incremented
+    assertFalse(mlirCode.contains("get @R1["));
+    assertFalse(mlirCode.contains("set @R1["));
+    assertTrue(mlirCode.contains(" = hwarith.add %rs1, %"));
+  }
+
+  @Test
   void aliasesOfWholeRegistersKeepTheirQualifiers() throws IOException {
     var mlirCode = generateMLIR("""
         register unsigned<32> R;
