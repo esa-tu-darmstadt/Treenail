@@ -248,6 +248,15 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     }
   }
 
+  // The frontend accepts some operators for other operands than integers (e.g.
+  // comparing two structs), for which there is no lowering yet
+  private static void assertIntegerOperands(String opr, MLIRValue lhs,
+                                            MLIRValue rhs) {
+    assert lhs.type instanceof MLIRIntType && rhs.type instanceof MLIRIntType
+        : "NYI: Operator '" +
+          opr + "' with operands of type " + lhs.type + " and " + rhs.type;
+  }
+
   @Override
   public MLIRValue caseAssignmentExpression(AssignmentExpression assign) {
     var lhs = assign.getTarget();
@@ -260,6 +269,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     if (isCompound) {
       // It's a compound assignment; it needs the current LHS value.
       var lhsVal = lvalue.getValue();
+      assertIntegerOperands(opr, lhsVal, rhsVal);
 
       var binOpr = opr.substring(0, opr.length() - 1);
       var lhsTy = lhsVal.getIntType();
@@ -473,6 +483,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
                                             thenRetVal, elseRetVal);
     }
     var rhs = doSwitch(expr.getRight());
+    assertIntegerOperands(opr, lhs, rhs);
 
     var op = binaryOperatorMap.get(opr);
     assert op != null : "NYI: operator " + opr;
