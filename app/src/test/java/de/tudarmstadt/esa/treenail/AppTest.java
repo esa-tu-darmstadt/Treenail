@@ -234,16 +234,14 @@ class AppTest {
     assertTrue(mlirCode.contains("""
           %3 = hwarith.constant 0 : ui32
           %4 = hwarith.icmp ne %0, %3 : ui32, ui32
-          %5 = hwarith.cast %4 : (i1) -> ui1
-          %6 = coredsl.cast %5 : ui1 to i1
-          %7 = scf.if %6 -> (ui1) {
-            %7 = hwarith.constant 1 : ui1
-            scf.yield %7 : ui1
+          %5 = scf.if %4 -> (ui1) {
+            %5 = hwarith.constant 1 : ui1
+            scf.yield %5 : ui1
           } else {
-            %7 = hwarith.constant 0 : ui32
-            %8 = hwarith.icmp ne %2, %7 : ui32, ui32
-            %9 = hwarith.cast %8 : (i1) -> ui1
-            scf.yield %9 : ui1
+            %5 = hwarith.constant 0 : ui32
+            %6 = hwarith.icmp ne %2, %5 : ui32, ui32
+            %7 = hwarith.cast %6 : (i1) -> ui1
+            scf.yield %7 : ui1
           }
       """));
     // MultipleShortCircuitTest

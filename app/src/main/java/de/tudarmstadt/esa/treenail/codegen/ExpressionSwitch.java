@@ -369,13 +369,9 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
   private static MLIRValue convertIntToBool(MLIRValue value,
                                             ConstructionContext cc) {
     var valIntType = value.getIntType();
-    if (valIntType.isSigned || valIntType.width > 1) {
-      var zero = cc.makeConst(BigInteger.ZERO, valIntType);
-      var valueAsBool = cc.makeAnonymousValue(MLIRSignlessIntType.getType(1));
-      cc.emitLn("%s = hwarith.icmp ne %s, %s : %s, %s", valueAsBool, value,
-                zero, value.type, zero.type);
-      return cc.makeHWArithCast(valueAsBool, MLIRIntType.getType(1, false));
-    }
+    if (valIntType.isSigned || valIntType.width > 1)
+      return cc.makeHWArithCast(cc.makeIsNonZero(value),
+                                MLIRIntType.getType(1, false));
     return value;
   }
 
@@ -387,8 +383,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     final boolean isLAnd = "&&".equals(opr);
     final boolean isLOr = "||".equals(opr);
     if (isLAnd || isLOr) {
-      var hwarithBoolLhs = convertIntToBool(lhs, cc);
-      var boolLhs = cc.makeI1Cast(hwarithBoolLhs);
+      var boolLhs = cc.makeI1Cast(lhs);
 
       var thenCC = cc.createDerivedCC();
       var elseCC = cc.createDerivedCC();
