@@ -21,6 +21,7 @@ import com.minres.coredsl.coreDsl.ExpressionInitializer;
 import com.minres.coredsl.coreDsl.FunctionDefinition;
 import com.minres.coredsl.coreDsl.ISA;
 import com.minres.coredsl.coreDsl.IndexAccessExpression;
+import com.minres.coredsl.coreDsl.Initializer;
 import com.minres.coredsl.coreDsl.Instruction;
 import com.minres.coredsl.coreDsl.ListInitializer;
 import com.minres.coredsl.coreDsl.NamedEntity;
@@ -208,6 +209,16 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     return (isConst ? " const" : "") + (isVolatile ? " volatile" : "");
   }
 
+  // Evaluate the constant initializer of an integer register
+  private static BigInteger getInitValue(Initializer init, MLIRIntType type,
+                                         AnalysisContext ctx) {
+    assert init instanceof ExpressionInitializer
+        : "Expected a single value as initializer";
+    var cv = ctx.getExpressionValue(((ExpressionInitializer)init).getValue());
+    assert cv.getStatus() == StatusCode.success : "Non-constant initializer";
+    return ensureBigInteger(cv.getValue(), type);
+  }
+
   private String emitRegister(Declarator dtor, boolean isConst,
                               boolean isVolatile, AnalysisContext ctx,
                               ISATypes types) {
@@ -218,14 +229,17 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     var dimStr = "";
     var initStr = "";
     MLIRType mappedType;
+    final boolean isMainReg = hasAttr(dtor.getAttributes(), "is_main_reg");
+    final boolean isPC = hasAttr(dtor.getAttributes(), "is_pc");
 
     if (type.isArrayType()) {
       var arType = (ArrayType)type;
       var elementType = arType.elementType;
-      assert !elementType.isArrayType() : "NYI : Multi-dimensional registers";
+      assert !elementType.isArrayType() : "NYI: Multi-dimensional registers";
+      assert !isPC : "The program counter must be a single register";
 
       mappedType = types.mapType(elementType);
-      if (hasAttr(dtor.getAttributes(), "is_main_reg")) {
+      if (isMainReg) {
         assert mappedType instanceof MLIRIntType
             : "The main register file must consist of integers";
         protoStr = "core_x";
@@ -233,26 +247,22 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
 
       dimStr = format("[%d]", arType.count);
       if (init != null) {
-        assert init instanceof ListInitializer;
+        assert init instanceof ListInitializer
+            : "Expected a list of initializers for a register array";
         assert mappedType instanceof MLIRIntType
             : "NYI: Initializers for registers with non-integer elements";
         var intElementType = (MLIRIntType)mappedType;
         initStr = ((ListInitializer)init)
                       .getInitializers()
                       .stream()
-                      .map(i -> {
-                        var ei = (ExpressionInitializer)i;
-                        var cv = ctx.getExpressionValue(ei.getValue());
-                        assert cv.getStatus() == StatusCode.success
-                            : "Non-constant initializer";
-                        return ensureBigInteger(cv.getValue(), intElementType);
-                      })
-                      .map(Object::toString)
+                      .map(i -> getInitValue(i, intElementType, ctx).toString())
                       .collect(joining(", ", " = [", "]"));
       }
     } else {
+      assert !isMainReg : "The main register file must be a register array";
+
       mappedType = types.mapType(type);
-      if (hasAttr(dtor.getAttributes(), "is_pc")) {
+      if (isPC) {
         assert mappedType instanceof MLIRIntType
             : "The program counter must be an integer";
         protoStr = "core_pc";
@@ -260,12 +270,7 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
       if (init != null) {
         assert mappedType instanceof MLIRIntType
             : "NYI: Struct register initializers";
-        assert init instanceof ExpressionInitializer;
-        var exprInit = (ExpressionInitializer)init;
-        var cv = ctx.getExpressionValue(exprInit.getValue());
-        assert cv.getStatus() == StatusCode.success
-            : "Non-constant initializer";
-        initStr = " = " + ensureBigInteger(cv.value, (MLIRIntType)mappedType);
+        initStr = " = " + getInitValue(init, (MLIRIntType)mappedType, ctx);
       }
     }
 
