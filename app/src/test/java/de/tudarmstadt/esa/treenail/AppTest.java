@@ -1867,6 +1867,28 @@ class AppTest {
   }
 
   @Test
+  void whileLoopWithoutLoopCarriedValuesWorks() throws IOException {
+    var mlirCode = generateMLIR("", "for (; X[1] != 0;) { X[1] = 0; }");
+    // clang-format off
+    assertTrue(mlirCode.contains("""
+        scf.while : () -> () {
+          %0 = coredsl.get @X[1] : ui32
+          %1 = hwarith.constant 0 : ui1
+          %3 = hwarith.icmp ne %0, %1 : ui32, ui1
+          %2 = hwarith.cast %3 : (i1) -> ui1
+          %4 = coredsl.cast %2 : ui1 to i1
+          scf.condition(%4)
+        } do {
+          %0 = hwarith.constant 0 : ui1
+          %1 = coredsl.cast %0 : ui1 to ui32
+          coredsl.set @X[1] = %1 : ui32
+          scf.yield
+        }
+    """));
+    // clang-format on
+  }
+
+  @Test
   void aliasesOfWholeRegistersKeepTheirQualifiers() throws IOException {
     var mlirCode = generateMLIR("""
         register unsigned<32> R;

@@ -668,10 +668,15 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var condCast = beforeCC.makeI1Cast(cond);
     var beforeCondVals =
         loopCarriedVars.stream().map(beforeCC::getValue).toList();
-    beforeCC.emitLn(
-        "scf.condition(%s) %s : %s", condCast,
-        beforeCondVals.stream().map(Object::toString).collect(joining(", ")),
-        argTypesStr);
+    // The lists of values and types are omitted if nothing is loop-carried
+    final boolean hasLoopCarriedVars = !loopCarriedVars.isEmpty();
+    if (hasLoopCarriedVars)
+      beforeCC.emitLn(
+          "scf.condition(%s) %s : %s", condCast,
+          beforeCondVals.stream().map(Object::toString).collect(joining(", ")),
+          argTypesStr);
+    else
+      beforeCC.emitLn("scf.condition(%s)", condCast);
 
     var bodySwitch = new StatementSwitch(afterCC);
     bodySwitch.doSwitch(bodyStmt);
@@ -681,10 +686,13 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
     var afterYieldVals =
         loopCarriedVars.stream().map(afterCC::getValue).toList();
-    afterCC.emitLn(
-        "scf.yield %s : %s",
-        afterYieldVals.stream().map(Object::toString).collect(joining(", ")),
-        argTypesStr);
+    if (hasLoopCarriedVars)
+      afterCC.emitLn(
+          "scf.yield %s : %s",
+          afterYieldVals.stream().map(Object::toString).collect(joining(", ")),
+          argTypesStr);
+    else
+      afterCC.emitLn("scf.yield");
 
     var beforeArgsStr =
         loopCarriedVars.stream()
@@ -697,11 +705,16 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var resultsStr =
         results.stream().map(Object::toString).collect(joining(", "));
 
-    cc.emitLn("%s = scf.while (%s) : (%s) -> (%s) {\n%s} do {\n^bb0(%s):\n%s}",
-              resultsStr, beforeArgsStr, argTypesStr, argTypesStr,
-              beforeCC.getStringBuilder().toString().indent(N_SPACES),
-              afterArgsStr,
-              afterCC.getStringBuilder().toString().indent(N_SPACES));
+    var beforeRegion = beforeCC.getStringBuilder().toString().indent(N_SPACES);
+    var afterRegion = afterCC.getStringBuilder().toString().indent(N_SPACES);
+    if (hasLoopCarriedVars)
+      cc.emitLn(
+          "%s = scf.while (%s) : (%s) -> (%s) {\n%s} do {\n^bb0(%s):\n%s}",
+          resultsStr, beforeArgsStr, argTypesStr, argTypesStr, beforeRegion,
+          afterArgsStr, afterRegion);
+    else
+      cc.emitLn("scf.while : () -> () {\n%s} do {\n%s}", beforeRegion,
+                afterRegion);
 
     Streams.forEachPair(loopCarriedVars.stream(), results.stream(),
                         cc::setValue);
