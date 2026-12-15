@@ -156,22 +156,25 @@ class ConstructionContext {
     return result;
   }
 
+  // hwarith.cast converts between hwarith integers and signless integers
+  private MLIRValue emitHWArithCast(MLIRValue value, MLIRType type) {
+    var result = makeAnonymousValue(type);
+    emitLn("%s = hwarith.cast %s : (%s) -> %s", result, value, value.type,
+           type);
+    return result;
+  }
+
+  // Cast a hwarith value to a signless integer of the given width
   MLIRValue makeSignlessCast(MLIRValue value, int newWidth) {
     assert value.getIntType().width <= newWidth
         : "Possibly unintended truncation";
-    var result = makeAnonymousValue(MLIRSignlessIntType.getType(newWidth));
-    emitLn("%s = hwarith.cast %s : (%s) -> %s", result, value, value.type,
-           result.type);
-    return result;
+    return emitHWArithCast(value, MLIRSignlessIntType.getType(newWidth));
   }
 
   // Cast a signless value to the given hwarith type
   MLIRValue makeHWArithCast(MLIRValue value, MLIRIntType type) {
     assert value.type instanceof MLIRSignlessIntType;
-    var result = makeAnonymousValue(type);
-    emitLn("%s = hwarith.cast %s : (%s) -> %s", result, value, value.type,
-           type);
-    return result;
+    return emitHWArithCast(value, type);
   }
 
   // Either get the existing MLIR value that represents a local value or load
