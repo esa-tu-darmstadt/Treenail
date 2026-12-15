@@ -157,8 +157,6 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
             "NYI: Support for parameter assignments etc. Ignoring...");
         continue;
       }
-      assert stmt instanceof DeclarationStatement
-          : "NYI: Support for parameter assignments etc.";
       var declStmt = (DeclarationStatement)stmt;
       var elem =
           emitArchitecturalStateElement(declStmt.getDeclaration(), ctx, types);
@@ -191,7 +189,6 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
 
   private String emitConstParam(Declarator dtor, boolean isVolatile,
                                 AnalysisContext ctx, ISATypes types) {
-    var name = dtor.getName();
     var type = ctx.getDeclaredType(dtor);
     var init = dtor.getInitializer();
 
@@ -201,7 +198,6 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     var exprInit = (ExpressionInitializer)init;
     var cv = ctx.getExpressionValue(exprInit.getValue());
     assert cv.getStatus() == StatusCode.success : "Non-constant initializer";
-    var constType = MLIRIntType.mapType(type);
     // Instead of a hwarith.constant we will emit a local const register, which
     // will be optimized away but allows being accessed even in isolated from
     // above regions (esp. func.func)
@@ -211,52 +207,31 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
   private String emitRegister(Declarator dtor, boolean isConst,
                               boolean isVolatile, AnalysisContext ctx,
                               ISATypes types) {
-    var name = dtor.getName();
     var type = ctx.getDeclaredType(dtor);
     var init = dtor.getInitializer();
 
     var protoStr = "local";
-    var constStr = isConst ? " const" : "";
-    var volatileStr = isVolatile ? " volatile" : "";
+    var dimStr = "";
     var initStr = "";
-    // Declarator attributes travel as discardable attrs after the type.
-    var attrStr =
-        attrDictOrEmpty(" ", coreDslAttrEntries(ctx, dtor.getAttributes()));
+    MLIRType mappedType;
 
-    if (type.isIntegerType()) {
-      var targetType = MLIRIntType.mapType(type);
-      if (hasAttr(dtor.getAttributes(), "is_pc"))
-        protoStr = "core_pc";
-      if (init != null) {
-        assert init instanceof ExpressionInitializer;
-        var exprInit = (ExpressionInitializer)init;
-        var cv = ctx.getExpressionValue(exprInit.getValue());
-        assert cv.getStatus() == StatusCode.success
-            : "Non-constant initializer";
-        initStr = " = " + ensureBigInteger(cv.value, targetType);
-      }
-      return format("coredsl.register %s%s%s @%s%s : %s%s\n", protoStr,
-                    constStr, volatileStr, name, initStr, targetType, attrStr);
-    }
     if (type.isArrayType()) {
-      // Array type
       var arType = (ArrayType)type;
       var elementType = arType.elementType;
-      var numElements = arType.count;
-
       assert !elementType.isArrayType() : "NYI : Multi-dimensional registers";
 
       if (hasAttr(dtor.getAttributes(), "is_main_reg"))
         protoStr = "core_x";
 
-      var mappedElementType = types.mapType(elementType);
+      mappedType = types.mapType(elementType);
+      dimStr = format("[%d]", arType.count);
       if (init != null) {
         assert init instanceof ListInitializer;
-        var listInit = (ListInitializer)init;
-        assert mappedElementType instanceof MLIRIntType
-            : "CoreDSL does not support nested list initializers";
-        var intElementType = (MLIRIntType)mappedElementType;
-        initStr = listInit.getInitializers()
+        assert elementType.isIntegerType()
+            : "NYI: Initializers for registers with non-integer elements";
+        var intElementType = MLIRIntType.mapType(elementType);
+        initStr = ((ListInitializer)init)
+                      .getInitializers()
                       .stream()
                       .map(i -> {
                         var ei = (ExpressionInitializer)i;
@@ -268,17 +243,29 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
                       .map(Object::toString)
                       .collect(joining(", ", " = [", "]"));
       }
-      return format("coredsl.register %s%s%s @%s[%d]%s : %s%s\n", protoStr,
-                    constStr, volatileStr, name, numElements, initStr,
-                    mappedElementType, attrStr);
-    } else if (type.isStructType()) {
-      assert init == null : "NYI: initializers for struct registers";
-      var structType = types.mapType(type);
-      return format("coredsl.register %s%s%s @%s : %s%s\n", protoStr, constStr,
-                    volatileStr, name, structType, attrStr);
+    } else {
+      assert type.isIntegerType() || type.isStructType()
+          : "NYI: Union / Enum registers";
+      mappedType = types.mapType(type);
+      if (type.isIntegerType() && hasAttr(dtor.getAttributes(), "is_pc"))
+        protoStr = "core_pc";
+      if (init != null) {
+        assert type.isIntegerType() : "NYI: Struct register initializers";
+        assert init instanceof ExpressionInitializer;
+        var exprInit = (ExpressionInitializer)init;
+        var cv = ctx.getExpressionValue(exprInit.getValue());
+        assert cv.getStatus() == StatusCode.success
+            : "Non-constant initializer";
+        initStr = " = " + ensureBigInteger(cv.value, MLIRIntType.mapType(type));
+      }
     }
-    assert false : "NYI: Union / Enum registers";
-    return null;
+
+    // Declarator attributes travel as discardable attrs after the type.
+    var attrStr =
+        attrDictOrEmpty(" ", coreDslAttrEntries(ctx, dtor.getAttributes()));
+    return format("coredsl.register %s%s%s @%s%s%s : %s%s\n", protoStr,
+                  isConst ? " const" : "", isVolatile ? " volatile" : "",
+                  dtor.getName(), dimStr, initStr, mappedType, attrStr);
   }
 
   private String emitAddressSpace(Declarator dtor, boolean isConst,
@@ -469,10 +456,10 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     return sb.toString();
   }
 
-  public String emitEncoding(Encoding encoding,
-                             Map<NamedEntity, MLIRValue> values,
-                             List<String> splitValueDefStmts,
-                             List<String> extraAttrEntries) {
+  private String emitEncoding(Encoding encoding,
+                              Map<NamedEntity, MLIRValue> values,
+                              List<String> splitValueDefStmts,
+                              List<String> extraAttrEntries) {
     var encodingFieldSwitch = new EncodingFieldSwitch(values);
 
     var enc = '(' +
