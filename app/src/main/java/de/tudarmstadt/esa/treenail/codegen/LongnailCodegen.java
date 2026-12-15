@@ -204,6 +204,10 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     return emitRegister(dtor, /*isConst=*/true, isVolatile, ctx, types);
   }
 
+  private static String qualifierString(boolean isConst, boolean isVolatile) {
+    return (isConst ? " const" : "") + (isVolatile ? " volatile" : "");
+  }
+
   private String emitRegister(Declarator dtor, boolean isConst,
                               boolean isVolatile, AnalysisContext ctx,
                               ISATypes types) {
@@ -263,9 +267,9 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     // Declarator attributes travel as discardable attrs after the type.
     var attrStr =
         attrDictOrEmpty(" ", coreDslAttrEntries(ctx, dtor.getAttributes()));
-    return format("coredsl.register %s%s%s @%s%s%s : %s%s\n", protoStr,
-                  isConst ? " const" : "", isVolatile ? " volatile" : "",
-                  dtor.getName(), dimStr, initStr, mappedType, attrStr);
+    return format("coredsl.register %s%s @%s%s%s : %s%s\n", protoStr,
+                  qualifierString(isConst, isVolatile), dtor.getName(), dimStr,
+                  initStr, mappedType, attrStr);
   }
 
   private String emitAddressSpace(Declarator dtor, boolean isConst,
@@ -302,12 +306,10 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     }
     assert !proto.isEmpty() : "NYI: Custom address spaces";
 
-    final String constString = isConst ? " const" : "";
-    final String volatileString = isVolatile ? " volatile" : "";
     final String attrStr =
         attrDictOrEmpty(" ", coreDslAttrEntries(ctx, dtor.getAttributes()));
-    return format("coredsl.addrspace %s%s%s @%s : (ui%d) -> %s%s\n", proto,
-                  constString, volatileString, name, addressWidth,
+    return format("coredsl.addrspace %s%s @%s : (ui%d) -> %s%s\n", proto,
+                  qualifierString(isConst, isVolatile), name, addressWidth,
                   MLIRIntType.mapType(asType.elementType), attrStr);
   }
 
@@ -341,10 +343,9 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
           ensureBigInteger(
               ctx.getExpressionValue(indexExpr.getEndIndex()).getValue(), null);
 
-    final String constString = isConst ? " const" : "";
-    final String volatileString = isVolatile ? " volatile" : "";
-    return format("coredsl.alias%s%s @%s = @%s[%s]%s\n", constString,
-                  volatileString, name, refName, index, attrStr);
+    return format("coredsl.alias%s @%s = @%s[%s]%s\n",
+                  qualifierString(isConst, isVolatile), name, refName, index,
+                  attrStr);
   }
 
   private String emitArchitecturalStateElement(Declaration decl,
