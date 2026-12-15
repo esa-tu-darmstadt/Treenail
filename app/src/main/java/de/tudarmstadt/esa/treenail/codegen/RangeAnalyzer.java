@@ -13,28 +13,26 @@ import com.minres.coredsl.util.TypedBigInteger;
 import java.math.BigInteger;
 
 class RangeAnalyzer {
-  static class RangeResult {
-    MLIRValue base;
-    BigInteger from, to;
+  // The accessed positions: `from` and, for ranges, `to` are relative to the
+  // runtime index `base` if there is one, and absolute positions otherwise.
+  record RangeResult(MLIRValue base, BigInteger from, BigInteger to) {
+    RangeResult {
+      assert base != null || from != null
+          : "A range needs an index or a position";
+      assert to == null || from != null : "A range needs both of its ends";
+      assert !(from instanceof TypedBigInteger);
+      assert !(to instanceof TypedBigInteger);
+    }
 
     public String toString() {
-      assert from == null || !(from instanceof TypedBigInteger);
-      assert to == null || !(to instanceof TypedBigInteger);
-
-      if (base != null) {
-        if (from != null && to != null)
-          return format("%s : %s, %d:%d", base, base.type, from, to);
-
-        return format("%s : %s", base, base.type);
-      }
-
-      if (from != null && to != null)
-        return format("%d:%d", from, to);
-
-      if (from != null)
-        return from.toString();
-
-      return "<invalid>";
+      var offsets = to != null     ? format("%d:%d", from, to)
+                    : from != null ? from.toString()
+                                   : null;
+      if (base == null)
+        return offsets;
+      // The offset of a single position is not printed
+      return to != null ? format("%s : %s, %s", base, base.type, offsets)
+                        : format("%s : %s", base, base.type);
     }
   }
 
@@ -68,8 +66,8 @@ class RangeAnalyzer {
   // The dialect verifier limits the width of a runtime index to the number of
   // bits that are needed to address all valid positions of the access:
   // - clog2(number of elements) for registers and address spaces
-  // - clog2(number of indices for which all accessed bits are within the
-  //   value) for bit accesses
+  // - clog2(largest index for which all accessed bits are within the value,
+  //   plus one) for bit accesses
   // minOffset and maxOffset are the offsets of the lowest and of the highest
   // accessed bit relative to the index.
   // Returns 0 if there is only a single valid position, i.e. if the verifier
@@ -77,21 +75,21 @@ class RangeAnalyzer {
   private static int getIndexWidth(CoreDslType baseType, BigInteger minOffset,
                                    BigInteger maxOffset) {
     BigInteger numPositions;
-    if (baseType instanceof ArrayType) {
-      numPositions = BigInteger.valueOf(((ArrayType)baseType).count);
-    } else if (baseType instanceof AddressSpaceType) {
-      numPositions = ((AddressSpaceType)baseType).count;
+    if (baseType instanceof ArrayType arrayType) {
+      numPositions = BigInteger.valueOf(arrayType.count);
+    } else if (baseType instanceof AddressSpaceType addressSpaceType) {
+      numPositions = addressSpaceType.count;
     } else {
+      var valueWidth = BigInteger.valueOf(baseType.getBitSize());
+      var accessWidth = maxOffset.subtract(minOffset).add(BigInteger.ONE);
+      assert accessWidth.compareTo(valueWidth) <= 0
+          : "Bit range is wider than the accessed value";
       // The valid indices are
       //   max(0, -minOffset) ... (value width - 1 - maxOffset)
       // As the index is unsigned, its width depends on the largest one.
-      var accessWidth = maxOffset.subtract(minOffset).add(BigInteger.ONE);
-      numPositions = BigInteger.valueOf(baseType.getBitSize())
-                         .subtract(accessWidth)
+      numPositions = valueWidth.subtract(accessWidth)
                          .add(BigInteger.ONE)
                          .subtract(minOffset.min(BigInteger.ZERO));
-      assert accessWidth.compareTo(BigInteger.valueOf(baseType.getBitSize())) <=
-          0 : "Bit range is wider than the accessed value";
     }
     // bitLength() of n - 1 is clog2(n)
     return numPositions.subtract(BigInteger.ONE).bitLength();
@@ -107,20 +105,15 @@ class RangeAnalyzer {
                                               CoreDslType baseType,
                                               ConstructionContext cc) {
     final boolean isRange = from != null;
-    var res = new RangeResult();
-    res.from = from;
-    res.to = to;
-
     var indexWidth =
         getIndexWidth(baseType, isRange ? from.min(to) : BigInteger.ZERO,
                       isRange ? from.max(to) : BigInteger.ZERO);
     if (indexWidth > 0)
-      res.base = cc.makeCast(index, MLIRIntType.getType(indexWidth, false));
-    else if (!isRange)
-      // Position zero is the only one that is in range, which is what the
-      // offsets of a range refer to without an index.
-      res.from = BigInteger.ZERO;
-    return res;
+      return new RangeResult(
+          cc.makeCast(index, MLIRIntType.getType(indexWidth, false)), from, to);
+    // Position zero is the only one that is in range, which is what the
+    // offsets of a range refer to without an index.
+    return new RangeResult(null, isRange ? from : BigInteger.ZERO, to);
   }
 
   static RangeResult analyze(Expression fromExpr, Expression toExpr,
@@ -131,9 +124,7 @@ class RangeAnalyzer {
     // Single element
     if (toExpr == null) {
       if (cc.isConstant(fromExpr)) {
-        var res = new RangeResult();
-        res.from = cc.getConstantValue(fromExpr, null);
-        return res;
+        return new RangeResult(null, cc.getConstantValue(fromExpr, null), null);
       }
       return makeRuntimeRange(exprSwitch.doSwitch(fromExpr), null, null,
                               baseType, cc);
@@ -141,10 +132,8 @@ class RangeAnalyzer {
 
     // Constant range
     if (cc.isConstant(fromExpr) && cc.isConstant(toExpr)) {
-      var res = new RangeResult();
-      res.from = cc.getConstantValue(fromExpr, null);
-      res.to = cc.getConstantValue(toExpr, null);
-      return res;
+      return new RangeResult(null, cc.getConstantValue(fromExpr, null),
+                             cc.getConstantValue(toExpr, null));
     }
 
     // [x ± const : x]
