@@ -70,6 +70,25 @@ InstructionSet NestedLValues {
         X[1] = x;
       }
     }
+    SingleBitValueBitAccess {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        unsigned<1> x = 0;
+        x[0] = 1;
+        x[rs1[0:0]] = x[0];
+        X[1] = x;
+      }
+    }
+    // The index of a ranged access only has to address the positions at which
+    // the whole range is still within the value
+    RangedBitAccessIndexWidth {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        unsigned<32> x = 0;
+        x[rs1 + 23:rs1] = 3;
+        X[1] = x;
+      }
+    }
     // TODO: when local arrays are implemented, test:
     // - Nested element accesses
     // - Element access then bit access

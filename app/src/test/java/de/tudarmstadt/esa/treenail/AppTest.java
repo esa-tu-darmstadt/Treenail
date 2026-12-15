@@ -597,6 +597,30 @@ class AppTest {
           %8 = coredsl.bitset %1[15:0] = %7 : (ui32, ui16) -> ui32
           coredsl.set @X[1] = %8 : ui32
       """));
+    // SingleBitValueBitAccess: A runtime index cannot select anything but the
+    // only bit, so it is evaluated but not used as index
+    assertTrue(mlirCode.contains("""
+        %0 = hwarith.constant 0 : ui1
+        %1 = hwarith.constant 1 : ui1
+        %2 = coredsl.bitset %0[0] = %1 : (ui1, ui1) -> ui1
+        %3 = coredsl.bitextract %2[0] : (ui1) -> ui1
+        %4 = coredsl.bitextract %rs1[0:0] : (ui5) -> ui1
+        %5 = coredsl.bitset %2[0] = %3 : (ui1, ui1) -> ui1
+        %6 = coredsl.cast %5 : ui1 to ui32
+        coredsl.set @X[1] = %6 : ui32
+        coredsl.end
+    """));
+    // RangedBitAccessIndexWidth: 9 valid positions for a 24 bit range
+    assertTrue(mlirCode.contains("""
+        %0 = hwarith.constant 0 : ui1
+        %1 = coredsl.cast %0 : ui1 to ui32
+        %2 = hwarith.constant 3 : ui2
+        %3 = coredsl.cast %rs1 : ui5 to ui4
+        %4 = coredsl.cast %2 : ui2 to ui24
+        %5 = coredsl.bitset %1[%3 : ui4, 23:0] = %4 : (ui32, ui24) -> ui32
+        coredsl.set @X[1] = %5 : ui32
+        coredsl.end
+    """));
     // clang-format on
   }
 

@@ -65,30 +65,47 @@ class RangeAnalyzer {
     return val;
   }
 
-  private static MLIRIntType getIndexType(CoreDslType baseType) {
-    BigInteger numElems;
+  // The dialect verifier limits the width of a runtime index to the number of
+  // bits that are needed to address all valid positions of the access:
+  // - clog2(number of elements) for registers and address spaces
+  // - clog2(value width - access width + 1) for bit accesses
+  // Returns 0 if there is only a single valid position, i.e. if the verifier
+  // does not accept a runtime index at all.
+  private static int getIndexWidth(CoreDslType baseType,
+                                   BigInteger accessWidth) {
+    BigInteger numPositions;
     if (baseType instanceof ArrayType)
-      numElems = BigInteger.valueOf(((ArrayType)baseType).count);
+      numPositions = BigInteger.valueOf(((ArrayType)baseType).count);
     else if (baseType instanceof AddressSpaceType)
-      numElems = ((AddressSpaceType)baseType).count;
+      numPositions = ((AddressSpaceType)baseType).count;
     else
-      numElems = BigInteger.valueOf(baseType.getBitSize());
-    return MLIRIntType.getType(numElems.bitLength() - 1, false);
+      numPositions = BigInteger.valueOf(baseType.getBitSize())
+                         .subtract(accessWidth)
+                         .add(BigInteger.ONE);
+    assert numPositions.signum() > 0 : "Access exceeds the accessed value";
+    // bitLength() of n - 1 is clog2(n)
+    return numPositions.subtract(BigInteger.ONE).bitLength();
   }
 
-  static MLIRValue getEntityValue(NamedEntity entity, ConstructionContext cc,
-                                  MLIRIntType castType) {
-    return cc.makeCast(cc.getOrLoad(entity), castType);
+  // Set the runtime index of the range to the given value. Longnail is more
+  // restrictive than the frontend: the index value must be a) unsigned and
+  // b) not wider than necessary.
+  private static void setBase(RangeResult res, MLIRValue value,
+                              CoreDslType baseType, BigInteger accessWidth,
+                              ConstructionContext cc) {
+    var indexWidth = getIndexWidth(baseType, accessWidth);
+    // Without a base, the range is relative to position zero, which is the
+    // only position that is in range if the index has no bits.
+    if (indexWidth > 0)
+      res.base = cc.makeCast(value, MLIRIntType.getType(indexWidth, false));
+    else if (res.from == null)
+      res.from = BigInteger.ZERO;
   }
 
   static RangeResult analyze(Expression fromExpr, Expression toExpr,
                              CoreDslType baseType, ConstructionContext cc,
                              ExpressionSwitch exprSwitch) {
     assert fromExpr != null;
-
-    // Longnail is more restrictive than the frontend: the index value must be
-    // a) unsigned and b) not wider than necessary.
-    var indexType = getIndexType(baseType);
 
     var res = new RangeResult();
 
@@ -98,7 +115,7 @@ class RangeAnalyzer {
         res.from = cc.getConstantValue(fromExpr, null);
         return res;
       }
-      res.base = cc.makeCast(exprSwitch.doSwitch(fromExpr), indexType);
+      setBase(res, exprSwitch.doSwitch(fromExpr), baseType, BigInteger.ONE, cc);
       return res;
     }
 
@@ -114,9 +131,10 @@ class RangeAnalyzer {
     if (entity != null) {
       var offset = getOffset(fromExpr, entity, cc);
       if (offset != null) {
-        res.base = getEntityValue(entity, cc, indexType);
         res.from = offset;
         res.to = BigInteger.ZERO;
+        setBase(res, cc.getOrLoad(entity), baseType,
+                offset.abs().add(BigInteger.ONE), cc);
         return res;
       }
     }
@@ -126,9 +144,10 @@ class RangeAnalyzer {
     if (entity != null) {
       var offset = getOffset(toExpr, entity, cc);
       if (offset != null) {
-        res.base = getEntityValue(entity, cc, indexType);
         res.from = BigInteger.ZERO;
         res.to = offset;
+        setBase(res, cc.getOrLoad(entity), baseType,
+                offset.abs().add(BigInteger.ONE), cc);
         return res;
       }
     }
