@@ -1944,6 +1944,21 @@ class AppTest {
   }
 
   @Test
+  void aliasesOfAliasesReferToTheAliasedItem() throws IOException {
+    // The dialect only accepts aliases of registers and address spaces
+    var mlirCode = generateMLIR("""
+        register unsigned<32> R[8];
+        unsigned<32> &WHOLE[8] = R;
+        unsigned<32> &UPPER[4] = WHOLE[7:4];
+        unsigned<32> &PAIR[2] = UPPER[2:1];
+        unsigned<32> &LAST = UPPER[3];
+        """, "X[1] = LAST ^ PAIR[0];");
+    assertTrue(mlirCode.contains("  coredsl.alias @UPPER = @R[7:4]\n"));
+    assertTrue(mlirCode.contains("  coredsl.alias @PAIR = @R[6:5]\n"));
+    assertTrue(mlirCode.contains("  coredsl.alias @LAST = @R[7]\n"));
+  }
+
+  @Test
   void unsupportedDescriptionsAreRejected() {
     // clang-format off
     final String structs = """

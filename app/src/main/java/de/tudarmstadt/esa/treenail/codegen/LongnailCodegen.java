@@ -324,41 +324,62 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
                   MLIRIntType.mapType(asType.elementType), attrStr);
   }
 
-  private String emitAlias(Declarator dtor, boolean isConst, boolean isVolatile,
-                           AnalysisContext ctx) {
-    var name = dtor.getName();
-    var init = dtor.getInitializer();
-    assert init != null && init instanceof ExpressionInitializer;
-    var expr = ((ExpressionInitializer)init).getValue();
-    var attrStr =
-        attrDictOrEmpty(" ", coreDslAttrEntries(ctx, dtor.getAttributes()));
+  // The architectural state item that an alias refers to. `from` and `to` are
+  // the referenced elements, `to` is null for a single element and both are
+  // null for the whole item.
+  private record AliasTarget(NamedEntity entity, BigInteger from,
+                             BigInteger to) {}
 
-    if (expr instanceof EntityReference) {
-      var refName = ((EntityReference)expr).getTarget().getName();
-      return format("coredsl.alias%s @%s = @%s%s\n",
-                    qualifierString(isConst, isVolatile), name, refName,
-                    attrStr);
+  // Resolve the expression an alias is initialized with. The dialect only
+  // accepts aliases of registers and address spaces, so aliases of aliases
+  // are resolved to the item they eventually refer to.
+  private static AliasTarget resolveAlias(Expression expr,
+                                          AnalysisContext ctx) {
+    if (expr instanceof EntityReference reference) {
+      var entity = reference.getTarget();
+      if (entity instanceof Declarator dtor && dtor.isAlias())
+        return resolveAlias(
+            ((ExpressionInitializer)dtor.getInitializer()).getValue(), ctx);
+      return new AliasTarget(entity, null, null);
     }
 
-    assert expr instanceof IndexAccessExpression;
+    assert expr instanceof
+        IndexAccessExpression : "NYI: Alias of " + expr.getClass();
     var indexExpr = (IndexAccessExpression)expr;
-    var target = indexExpr.getTarget();
-    assert target instanceof EntityReference;
-    var refName = ((EntityReference)target).getTarget().getName();
+    var target = resolveAlias(indexExpr.getTarget(), ctx);
+    var from = ensureBigInteger(
+        ctx.getExpressionValue(indexExpr.getIndex()).getValue(), null);
+    var to =
+        indexExpr.getEndIndex() == null
+            ? null
+            : ensureBigInteger(
+                  ctx.getExpressionValue(indexExpr.getEndIndex()).getValue(),
+                  null);
+    if (target.from == null)
+      return new AliasTarget(target.entity, from, to);
 
-    var index =
-        ensureBigInteger(
-            ctx.getExpressionValue(indexExpr.getIndex()).getValue(), null)
-            .toString();
-    if (indexExpr.getEndIndex() != null)
-      index +=
-          ":" +
-          ensureBigInteger(
-              ctx.getExpressionValue(indexExpr.getEndIndex()).getValue(), null);
+    // The index is relative to the first element of the aliased range
+    assert target.to != null : "NYI: Alias of a part of a single element";
+    var start = target.from.min(target.to);
+    return new AliasTarget(target.entity, start.add(from),
+                           to == null ? null : start.add(to));
+  }
 
-    return format("coredsl.alias%s @%s = @%s[%s]%s\n",
-                  qualifierString(isConst, isVolatile), name, refName, index,
-                  attrStr);
+  private String emitAlias(Declarator dtor, boolean isConst, boolean isVolatile,
+                           AnalysisContext ctx) {
+    var init = dtor.getInitializer();
+    assert init instanceof ExpressionInitializer
+        : "An alias must be initialized with an expression";
+    var target = resolveAlias(((ExpressionInitializer)init).getValue(), ctx);
+    var indexStr = "";
+    if (target.from != null)
+      indexStr = target.to != null ? format("[%d:%d]", target.from, target.to)
+                                   : format("[%d]", target.from);
+    var attrStr =
+        attrDictOrEmpty(" ", coreDslAttrEntries(ctx, dtor.getAttributes()));
+    return format("coredsl.alias%s @%s = @%s%s%s\n",
+                  qualifierString(isConst, isVolatile), dtor.getName(),
+                  target.entity.getName(), indexStr, attrStr);
   }
 
   private String emitArchitecturalStateElement(Declaration decl,
