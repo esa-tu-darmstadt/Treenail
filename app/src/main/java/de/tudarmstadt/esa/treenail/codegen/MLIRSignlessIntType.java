@@ -1,11 +1,12 @@
 package de.tudarmstadt.esa.treenail.codegen;
 
 import java.util.LinkedHashMap;
+import java.util.Map;
 
 class MLIRSignlessIntType extends MLIRType {
-  int width;
+  private final int width;
 
-  private static final LinkedHashMap<Integer, MLIRSignlessIntType> types =
+  private static final Map<Integer, MLIRSignlessIntType> types =
       new LinkedHashMap<>();
 
   private MLIRSignlessIntType(int width) {
@@ -13,7 +14,7 @@ class MLIRSignlessIntType extends MLIRType {
     this.width = width;
   }
 
-  public static MLIRSignlessIntType getType(int width) {
+  static MLIRSignlessIntType getType(int width) {
     return types.computeIfAbsent(width, MLIRSignlessIntType::new);
   }
 

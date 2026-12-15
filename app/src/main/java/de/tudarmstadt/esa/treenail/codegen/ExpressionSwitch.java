@@ -400,12 +400,14 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       cc.emitLn("%s = %s %s, %s : (%s, %s) -> %s", res, op, lhs, rhs, lhs.type,
                 rhs.type, res.type);
     else {
-      var immRes = isICMP ? cc.makeAnonymousValue(resType) : res;
+      var immRes =
+          isICMP ? cc.makeAnonymousValue(MLIRSignlessIntType.getType(1)) : res;
       cc.emitLn("%s = %s %s, %s : %s, %s", immRes, op, lhs, rhs, lhs.type,
                 rhs.type);
       // For backwards compatibility, additionally emit a cast back to ui1
       if (isICMP)
-        cc.emitLn("%s = hwarith.cast %s : (i1) -> ui1", res, immRes);
+        cc.emitLn("%s = hwarith.cast %s : (%s) -> %s", res, immRes, immRes.type,
+                  res.type);
     }
     return res;
   }
@@ -418,10 +420,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       var valueAsBool = cc.makeAnonymousValue(MLIRSignlessIntType.getType(1));
       cc.emitLn("%s = hwarith.icmp ne %s, %s : %s, %s", valueAsBool, value,
                 zero, value.type, zero.type);
-      var hwarithBoolVal = cc.makeAnonymousValue(MLIRIntType.getType(1, false));
-      cc.emitLn("%s = hwarith.cast %s : (i1) -> ui1", hwarithBoolVal,
-                valueAsBool);
-      return hwarithBoolVal;
+      return cc.makeHWConstCast(valueAsBool, MLIRIntType.getType(1, false));
     }
     return value;
   }
@@ -518,7 +517,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       if ("~".equals(opr)) {
         // To invert the value we need a -1 constant to xor with
         lhs = cc.makeHWConst(BigInteger.ONE.negate(), type.width);
-        lhs = cc.makeHWConstCast(lhs, type.width, type);
+        lhs = cc.makeHWConstCast(lhs, type);
       } else {
         lhs = cc.makeConst(BigInteger.ZERO, getType(1, false));
       }
@@ -677,15 +676,10 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
                           .collect(joining(", "));
     var argTysStr =
         argTys.stream().map(Object::toString).collect(joining(", "));
-    if (funcTy.getReturnType().isVoid()) {
-      cc.emitLn("func.call @%s(%s) : (%s) -> ()", callee.getName(), argsCastStr,
-                argTysStr);
-      return cc.makeAnonymousValue(MLIRType.VOID);
-    }
-
     var retTy = types.mapType(funcTy.getReturnType());
     var retVal = cc.makeAnonymousValue(retTy);
-    cc.emitLn("%s = func.call @%s(%s) : (%s) -> %s", retVal, callee.getName(),
+    cc.emitLn("%sfunc.call @%s(%s) : (%s) -> %s",
+              retTy == MLIRType.VOID ? "" : retVal + " = ", callee.getName(),
               argsCastStr, argTysStr, retTy);
     return retVal;
   }

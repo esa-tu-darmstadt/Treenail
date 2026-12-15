@@ -315,7 +315,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     // do this in a uniform way
     cc.emitLn("%s = scf.execute_region -> (%s) {", returnValuesString,
               returnTypeString);
-    cc.emitLn("  cf.switch %s : i%d, [", condValSignless, condWidth);
+    cc.emitLn("  cf.switch %s : %s, [", condValSignless, condValSignless.type);
     // The default case must be the first in the list
     if (gotDefaultCase) {
       cc.emit("    default: %s", defaultBBName);
@@ -556,7 +556,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
       iterMlirVal = negatedIdx;
     }
     var iterRawVal = forCC.makeHWConstCast(
-        iterMlirVal, actualIterType.width,
+        iterMlirVal,
         MLIRIntType.getType(actualIterType.width, expectedIterType.isSigned));
     iterMlirVal = forCC.makeCast(iterRawVal, expectedIterType);
     forCC.setValue(iterVar, iterMlirVal);
@@ -586,9 +586,9 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     // Handle simple case first: no `iter_args`/results.
     if (iterArgs.isEmpty()) {
       forCC.emitLn("scf.yield");
-      cc.emitLn("scf.for %s%s = %s to %s step %s : i%d {\n%s}%s",
+      cc.emitLn("scf.for %s%s = %s to %s step %s : %s {\n%s}%s",
                 isUnsignedCmp ? "unsigned " : "", iterIndex, from, to, step,
-                actualIterType.width,
+                iterIndex.type,
                 forCC.getStringBuilder().toString().indent(N_SPACES), attrDict);
       return true;
     }
@@ -613,9 +613,9 @@ class StatementSwitch extends CoreDslSwitch<Object> {
         results.stream().map(Object::toString).collect(joining(", "));
 
     cc.emitLn("%s = scf.for %s%s = %s to %s step %s iter_args(%s) -> (%s) : "
-                  + "i%d {\n%s}%s",
+                  + "%s {\n%s}%s",
               resultsStr, isUnsignedCmp ? "unsigned " : "", iterIndex, from, to,
-              step, iterArgsStr, iterArgTypesStr, actualIterType.width,
+              step, iterArgsStr, iterArgTypesStr, iterIndex.type,
               forCC.getStringBuilder().toString().indent(N_SPACES), attrDict);
 
     // Update the surrounding construction's value table.

@@ -7,12 +7,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 class MLIRIntType extends MLIRType {
-  int width;
-  boolean isSigned;
+  final int width;
+  final boolean isSigned;
 
-  private static Map<Integer, MLIRIntType> unsignedTypes =
-                                               new LinkedHashMap<>(),
-                                           signedTypes = new LinkedHashMap<>();
+  private static final Map<Integer, MLIRIntType> unsignedTypes =
+                                                     new LinkedHashMap<>(),
+                                                 signedTypes =
+                                                     new LinkedHashMap<>();
 
   private MLIRIntType(int width, boolean isSigned) {
     assert width > 0;
@@ -52,14 +53,12 @@ class MLIRIntType extends MLIRType {
     return Math.max(lhsTy.width + lhsExtraBit, rhsTy.width + rhsExtraBit) + 1;
   }
 
-  public static MLIRIntType getAddResultType(MLIRIntType lhsTy,
-                                             MLIRIntType rhsTy) {
+  static MLIRIntType getAddResultType(MLIRIntType lhsTy, MLIRIntType rhsTy) {
     return getType(getAddSubResultWidth(lhsTy, rhsTy),
                    lhsTy.isSigned | rhsTy.isSigned);
   }
 
-  public static MLIRIntType getSubResultType(MLIRIntType lhsTy,
-                                             MLIRIntType rhsTy) {
+  static MLIRIntType getSubResultType(MLIRIntType lhsTy, MLIRIntType rhsTy) {
     return getType(getAddSubResultWidth(lhsTy, rhsTy), true);
   }
 

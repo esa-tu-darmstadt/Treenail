@@ -98,7 +98,7 @@ class ConstructionContext {
     if (type instanceof MLIRIntType intType)
       return makeConst(BigInteger.ZERO, intType);
 
-    assert type instanceof MLIRStructType : "NYI: Array or union values";
+    assert type instanceof MLIRStructType : "No zero value for type " + type;
     var structType = (MLIRStructType)type;
     var members = structType.getMembers()
                       .values()
@@ -112,9 +112,7 @@ class ConstructionContext {
   }
 
   MLIRValue makeStructExtract(MLIRValue structValue, String memberName) {
-    assert structValue.type instanceof MLIRStructType
-        : "NYI: union member access";
-    var structType = (MLIRStructType)structValue.type;
+    var structType = structValue.getStructType();
     var result = makeAnonymousValue(structType.getMemberType(memberName));
     emitLn("%s = hw.struct_extract %s[\"%s\"] : %s", result, structValue,
            memberName, structType);
@@ -151,7 +149,8 @@ class ConstructionContext {
 
   MLIRValue makeI1Cast(MLIRValue value) {
     var result = makeAnonymousValue(MLIRSignlessIntType.getType(1));
-    emitLn("%s = coredsl.cast %s : %s to i1", result, value, value.type);
+    emitLn("%s = coredsl.cast %s : %s to %s", result, value, value.type,
+           result.type);
     return result;
   }
 
@@ -164,9 +163,11 @@ class ConstructionContext {
     return result;
   }
 
-  MLIRValue makeHWConstCast(MLIRValue value, int inputWidth, MLIRIntType type) {
+  // Cast a signless value to the given hwarith type
+  MLIRValue makeHWConstCast(MLIRValue value, MLIRIntType type) {
+    assert value.type instanceof MLIRSignlessIntType;
     var result = makeAnonymousValue(type);
-    emitLn("%s = hwarith.cast %s : (i%d) -> %s", result, value, inputWidth,
+    emitLn("%s = hwarith.cast %s : (%s) -> %s", result, value, value.type,
            type);
     return result;
   }

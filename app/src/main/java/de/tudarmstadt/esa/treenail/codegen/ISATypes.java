@@ -40,6 +40,8 @@ class ISATypes {
   }
 
   MLIRType mapType(CoreDslType type) {
+    if (type.isVoid())
+      return MLIRType.VOID;
     if (type.isIntegerType())
       return MLIRIntType.mapType(type);
     if (type.isStructType())

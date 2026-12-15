@@ -7,11 +7,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 class MLIRStructType extends MLIRType {
-  private final LinkedHashMap<String, MLIRType> members;
+  private final Map<String, MLIRType> members;
   private final String mlirTypeString;
 
-  private static String
-  createStructTypeString(LinkedHashMap<String, MLIRType> members) {
+  private static String createStructTypeString(Map<String, MLIRType> members) {
     return members.entrySet()
         .stream()
         .map(member -> member.getKey() + ": " + member.getValue())
@@ -19,18 +18,17 @@ class MLIRStructType extends MLIRType {
   }
 
   MLIRStructType(LinkedHashMap<String, MLIRType> members) {
-    this.members = members;
-    this.mlirTypeString = createStructTypeString(members);
+    this.members = Collections.unmodifiableMap(new LinkedHashMap<>(members));
+    this.mlirTypeString = createStructTypeString(this.members);
   }
 
-  public MLIRType getMemberType(String memberName) {
+  MLIRType getMemberType(String memberName) {
     assert members.containsKey(memberName);
     return members.get(memberName);
   }
 
-  public Map<String, MLIRType> getMembers() {
-    return Collections.unmodifiableMap(members);
-  }
+  // The members in declaration order
+  Map<String, MLIRType> getMembers() { return members; }
 
   public String toString() { return mlirTypeString; }
 }
