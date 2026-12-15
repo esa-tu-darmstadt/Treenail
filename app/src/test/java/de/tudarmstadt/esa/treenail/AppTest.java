@@ -635,6 +635,18 @@ class AppTest {
         %5 = coredsl.bitset %1[%2 : ui3, -4:0] = %4 : (ui8, ui5) -> ui8
         %6 = coredsl.bitextract %5[%2 : ui3, -7:0] : (ui8) -> ui8
     """));
+    // EmptyStatements: Neither emit code nor break the branches
+    assertTrue(mlirCode.contains("""
+        %6 = scf.if %5 -> (ui32) {
+          scf.yield %1 : ui32
+        } else {
+          %6 = hwarith.constant 2 : ui2
+          %7 = coredsl.cast %6 : ui2 to ui32
+          scf.yield %7 : ui32
+        }
+        coredsl.set @X[1] = %6 : ui32
+        coredsl.end
+    """));
     // clang-format on
   }
 

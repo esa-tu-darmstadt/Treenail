@@ -101,6 +101,14 @@ InstructionSet NestedLValues {
         X[1] = x[i - 7:i];
       }
     }
+    EmptyStatements {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b011 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        unsigned<32> x = 0;;
+        if (rs1 == 1) ; else x = 2;
+        X[1] = x;
+      }
+    }
     // TODO: when local arrays are implemented, test:
     // - Nested element accesses
     // - Element access then bit access

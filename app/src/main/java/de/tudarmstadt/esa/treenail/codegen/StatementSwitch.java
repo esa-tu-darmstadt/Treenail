@@ -14,6 +14,7 @@ import com.minres.coredsl.coreDsl.CompoundStatement;
 import com.minres.coredsl.coreDsl.Declaration;
 import com.minres.coredsl.coreDsl.DeclarationStatement;
 import com.minres.coredsl.coreDsl.DefaultSection;
+import com.minres.coredsl.coreDsl.EmptyStatement;
 import com.minres.coredsl.coreDsl.ExpressionInitializer;
 import com.minres.coredsl.coreDsl.ExpressionStatement;
 import com.minres.coredsl.coreDsl.ForLoop;
@@ -93,6 +94,11 @@ class StatementSwitch extends CoreDslSwitch<Object> {
   @Override
   public Object caseDeclarationStatement(DeclarationStatement declStmt) {
     doSwitch(declStmt.getDeclaration());
+    return this;
+  }
+
+  @Override
+  public Object caseEmptyStatement(EmptyStatement emptyStmt) {
     return this;
   }
 
