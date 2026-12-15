@@ -32,7 +32,7 @@ class ISATypes {
       // Query the type per declarator, as it may differ from the specified type
       // of the declaration
       for (var dtor : member.getDeclarators())
-        members.put(dtor.getName(), declaredType(dtor));
+        members.put(dtor.getName(), mapDeclaredType(dtor));
     }
     // This must not use computeIfAbsent, as mapping the member types may add
     // further struct types
@@ -41,11 +41,11 @@ class ISATypes {
     return structType;
   }
 
-  MLIRType declaredType(NamedEntity entity) {
+  MLIRType mapDeclaredType(NamedEntity entity) {
     return mapType(ac.getDeclaredType(entity));
   }
 
-  MLIRType expressionType(Expression expr) {
+  MLIRType mapExpressionType(Expression expr) {
     return mapType(ac.getExpressionType(expr));
   }
 

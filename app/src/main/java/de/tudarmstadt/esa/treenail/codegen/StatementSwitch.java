@@ -72,7 +72,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
     for (var dtor : decl.getDeclarators()) {
       assert ac.getStorageClass(dtor) == StorageClass.local;
-      var type = types.declaredType(dtor);
+      var type = types.mapDeclaredType(dtor);
       var init = dtor.getInitializer();
       if (init == null) {
         // Spec: Unitialized variables have an undefined value. It simplifies IR
@@ -150,7 +150,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     }
     var ac = cc.getAnalysisContext();
     var returnTypes =
-        updatedEntities.stream().map(cc.getTypes()::declaredType).toList();
+        updatedEntities.stream().map(cc.getTypes()::mapDeclaredType).toList();
     var returnTypesStr =
         returnTypes.stream().map(Object::toString).collect(joining(", "));
     // Emit branches to final BB
@@ -548,7 +548,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
                    iterIndex, iterIndex.type);
       iterMlirVal = negatedIdx;
     }
-    var iterRawVal = forCC.makeHWConstCast(
+    var iterRawVal = forCC.makeHWArithCast(
         iterMlirVal,
         MLIRIntType.getType(actualIterType.width, expectedIterType.isSigned));
     iterMlirVal = forCC.makeCast(iterRawVal, expectedIterType);
@@ -559,7 +559,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var iterArgs = new LinkedHashMap<NamedEntity, MLIRValue>();
     var results = new LinkedList<MLIRValue>();
     for (var v : iterArgVars) {
-      var type = types.declaredType(v);
+      var type = types.mapDeclaredType(v);
       iterArgTypes.add(type);
 
       forCC.setValue(v, forCC.makeAnonymousValue(type));
@@ -644,7 +644,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var afterArgs = new LinkedHashMap<NamedEntity, MLIRValue>();
     var results = new LinkedList<MLIRValue>();
     for (var v : loopCarriedVars) {
-      var type = types.declaredType(v);
+      var type = types.mapDeclaredType(v);
       argTypes.add(type);
 
       beforeCC.setValue(v, beforeCC.makeAnonymousValue(type));

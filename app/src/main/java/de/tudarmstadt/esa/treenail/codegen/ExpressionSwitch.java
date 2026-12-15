@@ -180,7 +180,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     public Boolean caseEntityReference(EntityReference reference) {
       var entity = reference.getTarget();
       storeStack.push(new DirectNamedEntityStore(entity));
-      return result(types.declaredType(entity),
+      return result(types.mapDeclaredType(entity),
                     needsValue ? cc.getOrLoad(entity) : null);
     }
 
@@ -189,7 +189,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       final boolean needsValue = this.needsValue;
       var target = access.getTarget();
       var targetType = ac.getExpressionType(target);
-      var accessType = types.expressionType(access);
+      var accessType = types.mapExpressionType(access);
       var index = RangeAnalyzer.analyze(access.getIndex(), access.getEndIndex(),
                                         targetType, cc, ExpressionSwitch.this);
       MLIRValue accessValue = null;
@@ -228,7 +228,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       var memberName = memberAccess.getDeclarator().getName();
       var structVal = visit(memberAccess.getTarget(), true);
       storeStack.push(new StructMemberStore(structVal, memberName));
-      return result(types.expressionType(memberAccess),
+      return result(types.mapExpressionType(memberAccess),
                     needsValue ? cc.makeStructExtract(structVal, memberName)
                                : null);
     }
@@ -355,7 +355,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     // type of the expression that is indexed into, and the presence of an end
     // index (i.e. it's a range index).
 
-    var type = types.expressionType(access);
+    var type = types.mapExpressionType(access);
     var targetType = ac.getExpressionType(access.getTarget());
     var result = cc.makeAnonymousValue(type);
     var index = RangeAnalyzer.analyze(access.getIndex(), access.getEndIndex(),
@@ -422,7 +422,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       var valueAsBool = cc.makeAnonymousValue(MLIRSignlessIntType.getType(1));
       cc.emitLn("%s = hwarith.icmp ne %s, %s : %s, %s", valueAsBool, value,
                 zero, value.type, zero.type);
-      return cc.makeHWConstCast(valueAsBool, MLIRIntType.getType(1, false));
+      return cc.makeHWArithCast(valueAsBool, MLIRIntType.getType(1, false));
     }
     return value;
   }
@@ -520,7 +520,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       if ("~".equals(opr)) {
         // To invert the value we need a -1 constant to xor with
         lhs = cc.makeHWConst(BigInteger.ONE.negate(), type.width);
-        lhs = cc.makeHWConstCast(lhs, type);
+        lhs = cc.makeHWArithCast(lhs, type);
       } else {
         lhs = cc.makeConst(BigInteger.ZERO, MLIRIntType.getType(1, false));
       }
@@ -630,7 +630,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
 
   @Override
   public MLIRValue caseConditionalExpression(ConditionalExpression expr) {
-    var type = types.expressionType(expr);
+    var type = types.mapExpressionType(expr);
 
     var cond = doSwitch(expr.getCondition());
     var cast = cc.makeI1Cast(cond);

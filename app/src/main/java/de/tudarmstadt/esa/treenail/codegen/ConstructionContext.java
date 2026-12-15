@@ -176,7 +176,7 @@ class ConstructionContext {
   }
 
   // Cast a signless value to the given hwarith type
-  MLIRValue makeHWConstCast(MLIRValue value, MLIRIntType type) {
+  MLIRValue makeHWArithCast(MLIRValue value, MLIRIntType type) {
     assert value.type instanceof MLIRSignlessIntType;
     var result = makeAnonymousValue(type);
     emitLn("%s = hwarith.cast %s : (%s) -> %s", result, value, value.type,
@@ -189,7 +189,7 @@ class ConstructionContext {
   MLIRValue getOrLoad(NamedEntity entity) {
     var mlirValue = getValue(entity);
     if (mlirValue == null) {
-      var type = types.declaredType(entity);
+      var type = types.mapDeclaredType(entity);
       mlirValue = makeAnonymousValue(type);
       emitLn("%s = coredsl.get @%s : %s", mlirValue, entity.getName(), type);
     }
