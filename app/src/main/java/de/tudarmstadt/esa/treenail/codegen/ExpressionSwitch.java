@@ -360,8 +360,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
                 rhs.type);
       // For backwards compatibility, additionally emit a cast back to ui1
       if (isICMP)
-        cc.emitLn("%s = hwarith.cast %s : (%s) -> %s", res, immRes, immRes.type,
-                  res.type);
+        cc.emitHWArithCast(res, immRes);
     }
     return res;
   }

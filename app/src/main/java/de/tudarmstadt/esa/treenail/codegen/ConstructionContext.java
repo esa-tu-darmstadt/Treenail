@@ -164,10 +164,14 @@ class ConstructionContext {
   }
 
   // hwarith.cast converts between hwarith integers and signless integers
+  void emitHWArithCast(MLIRValue result, MLIRValue value) {
+    emitLn("%s = hwarith.cast %s : (%s) -> %s", result, value, value.type,
+           result.type);
+  }
+
   private MLIRValue emitHWArithCast(MLIRValue value, MLIRType type) {
     var result = makeAnonymousValue(type);
-    emitLn("%s = hwarith.cast %s : (%s) -> %s", result, value, value.type,
-           type);
+    emitHWArithCast(result, value);
     return result;
   }
 
