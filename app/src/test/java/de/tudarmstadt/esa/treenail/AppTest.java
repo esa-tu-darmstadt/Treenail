@@ -1435,6 +1435,12 @@ class AppTest {
     var mlirCode = appInst.generateMLIR(content);
     assertNotNull(mlirCode);
     // clang-format off
+    // Struct registers and register files
+    assertTrue(mlirCode.contains("""
+      coredsl.register local @STRUCT_REG : !hw.struct<x: ui32, y: ui32>
+      coredsl.register local @NESTED_STRUCT_REG : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+      coredsl.register local @STRUCT_REGS[32] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    """));
     assertTrue(mlirCode.contains("""
       func.func @makeSimple(%x : ui32, %y : ui32) -> !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16> {
         %0 = hwarith.constant 0 : ui32
