@@ -1,0 +1,19 @@
+// RUN: not %treenail %s 2>&1 | FileCheck %s
+
+// Unsupported statements must not be dropped silently.
+
+// CHECK: AssertionError: NYI: Unsupported Statement class
+
+InstructionSet Test {
+  architectural_state {
+    register unsigned<32> X[32];
+  }
+  instructions {
+    Instr {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        while (X[1] != 0) X[1] = 0;
+      }
+    }
+  }
+}

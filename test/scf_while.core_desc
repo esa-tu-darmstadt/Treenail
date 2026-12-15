@@ -1,0 +1,31 @@
+// RUN: %treenail %s | FileCheck %s
+
+// A loop without loop-carried values has no lists of results, values and
+// types.
+
+InstructionSet Test {
+  architectural_state {
+    register unsigned<32> X[32];
+  }
+  instructions {
+    // CHECK-LABEL: coredsl.instruction @Instr{{ }}
+    // CHECK: scf.while : () -> () {
+    // CHECK-NEXT: %{{[0-9]+}} = coredsl.get @X[1] : ui32
+    // CHECK: %[[COND:[0-9]+]] = coredsl.cast %{{[0-9]+}} : ui1 to i1
+    // CHECK-NEXT: scf.condition(%[[COND]]){{$}}
+    // CHECK-NEXT: } do {
+    // CHECK-NEXT: %[[ZERO:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[CAST:[0-9]+]] = coredsl.cast %[[ZERO]] : ui1 to ui32
+    // CHECK-NEXT: coredsl.set @X[1] = %[[CAST]] : ui32
+    // CHECK-NEXT: scf.yield{{$}}
+    // CHECK-NEXT: }
+    Instr {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        for (; X[1] != 0;) {
+          X[1] = 0;
+        }
+      }
+    }
+  }
+}

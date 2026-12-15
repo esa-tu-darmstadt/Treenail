@@ -1,0 +1,43 @@
+// RUN: %treenail %s | FileCheck %s --implicit-check-not='{{[su]i([2-9]|[0-9][0-9]+) to i1}}'
+
+// coredsl.cast only converts single bit values to the i1 that conditions
+// need. Wider values are compared to zero.
+
+InstructionSet Test {
+  architectural_state {
+    register unsigned<32> X[32];
+  }
+  instructions {
+    // CHECK-LABEL: coredsl.instruction @Instr{{ }}
+    // CHECK: %[[S:[0-9]+]] = coredsl.cast %imm : ui12 to si8
+    // CHECK: %[[BIT:[0-9]+]] = coredsl.bitextract %imm[0]
+    // if (imm)
+    // CHECK: %[[C1:[0-9]+]] = hwarith.icmp ne %imm, %{{[0-9]+}} : ui12, ui12
+    // CHECK-NEXT: scf.if %[[C1]]
+    // s ? 2 : 3
+    // CHECK: %[[C2:[0-9]+]] = hwarith.icmp ne %[[S]], %{{[0-9]+}} : si8, si8
+    // CHECK-NEXT: scf.if %[[C2]]
+    // The loop condition i
+    // CHECK: scf.while
+    // CHECK: %[[C3:[0-9]+]] = hwarith.icmp ne %[[I:[0-9]+]], %{{[0-9]+}} : ui5, ui5
+    // CHECK-NEXT: scf.condition(%[[C3]])
+    // if (bit)
+    // CHECK: %[[C4:[0-9]+]] = coredsl.cast %[[BIT]] : ui1 to i1
+    // CHECK-NEXT: scf.if %[[C4]]
+    // imm || s
+    // CHECK: %[[C5:[0-9]+]] = hwarith.icmp ne %imm, %{{[0-9]+}} : ui12, ui12
+    // CHECK-NEXT: scf.if %[[C5]]
+    Instr {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        signed<8> s = (signed<8>)imm;
+        unsigned<1> bit = imm[0];
+        if (imm) X[1] = 1;
+        X[2] = s ? 2 : 3;
+        for (unsigned<5> i = rs1; i; i >>= 1) X[3] = i;
+        if (bit) X[4] = 4;
+        X[5] = (imm || s) && bit;
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+// RUN: %treenail %s | FileCheck %s
+
+// CHECK: coredsl.isax "TestReversedEncFields"
+
+InstructionSet TestReversedEncFields {
+    architectural_state {
+      unsigned int XLEN = 32;
+      unsigned int RFS = 32;
+      register unsigned<XLEN> X[RFS] [[is_main_reg]];
+    }
+
+  instructions {
+    // CHECK-LABEL: coredsl.instruction @Inst1{{ }}
+    // CHECK: %TREENAIL_WAS_HERE_reversed_0 = coredsl.bitextract %TREENAIL_WAS_HERE_Imm6_5_0[0:5] : (ui6) -> ui6
+    // CHECK: %Imm6 = coredsl.cast %TREENAIL_WAS_HERE_reversed_0 : ui6 to ui6
+    // CHECK: %TREENAIL_WAS_HERE_reversed_1 = coredsl.bitextract %TREENAIL_WAS_HERE_rs1_2_0[0:2] : (ui3) -> ui3
+    // CHECK: %TREENAIL_WAS_HERE_2 = coredsl.concat %TREENAIL_WAS_HERE_rs1_4_3, %TREENAIL_WAS_HERE_reversed_1 : ui2, ui3
+    // CHECK: %rs1 = coredsl.cast %TREENAIL_WAS_HERE_2 : ui5 to ui5
+    Inst1 {
+        encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+        behavior: {
+          unsigned<32> x = Imm6;
+          X[rd] = x;
+        }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+// RUN: not %treenail %s 2>&1 | FileCheck %s
+
+// The frontend accepts some operators for structs that have no lowering.
+
+// CHECK: AssertionError: NYI: Operator '+='
+
+InstructionSet Test {
+  architectural_state {
+    register unsigned<32> X[32];
+    struct S { unsigned<8> a; signed<16> b; }
+    register struct S RS;
+    register struct S RT;
+  }
+  instructions {
+    Instr {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        RS += RT;
+      }
+    }
+  }
+}

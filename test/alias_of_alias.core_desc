@@ -1,0 +1,27 @@
+// RUN: %treenail %s | FileCheck %s
+
+// The dialect only accepts aliases of registers and address spaces, so
+// aliases of aliases refer to the aliased item.
+
+// CHECK: coredsl.alias @UPPER = @R[7:4]
+// CHECK: coredsl.alias @PAIR = @R[6:5]
+// CHECK: coredsl.alias @LAST = @R[7]{{$}}
+
+InstructionSet Test {
+  architectural_state {
+    register unsigned<32> X[32];
+    register unsigned<32> R[8];
+    unsigned<32> &WHOLE[8] = R;
+    unsigned<32> &UPPER[4] = WHOLE[7:4];
+    unsigned<32> &PAIR[2] = UPPER[2:1];
+    unsigned<32> &LAST = UPPER[3];
+  }
+  instructions {
+    Instr {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        X[1] = LAST ^ PAIR[0];
+      }
+    }
+  }
+}

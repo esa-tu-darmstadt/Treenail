@@ -1,0 +1,27 @@
+// RUN: %treenail %s | FileCheck %s --implicit-check-not='hwarith.icmp ne'
+
+// The dialects have no unary operations, so they are emitted as binary
+// operations with a constant.
+
+InstructionSet Test {
+  architectural_state {
+    register unsigned<32> X[32];
+  }
+  instructions {
+    // CHECK-LABEL: coredsl.instruction @Instr{{ }}
+    // !x is set iff x is zero
+    // CHECK: %[[ZERO:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %{{[0-9]+}} = hwarith.icmp eq %[[ZERO]], %imm : ui1, ui12
+    // hwarith.sub infers a wider result for single bit operands than CoreDSL
+    // CHECK: %[[DIFF:[0-9]+]] = hwarith.sub %{{[0-9]+}}, %{{[0-9]+}} : (ui1, si1) -> si3
+    // CHECK-NEXT: %{{[0-9]+}} = coredsl.cast %[[DIFF]] : si3 to si2
+    Instr {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        signed<1> b = (signed<1>)imm[0];
+        X[1] = !imm;
+        X[2] = (unsigned<32>)(-b);
+      }
+    }
+  }
+}

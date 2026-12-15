@@ -1,0 +1,25 @@
+// RUN: not %treenail %s 2>&1 | FileCheck %s
+
+// The regions of structured control flow cannot be left early.
+
+// CHECK: AssertionError: NYI: Return statement inside of IfStatement
+
+InstructionSet Test {
+  architectural_state {
+    register unsigned<32> X[32];
+  }
+  functions {
+    unsigned<32> f(unsigned<32> x) {
+      if (x == 0) return 1;
+      return x;
+    }
+  }
+  instructions {
+    Instr {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        X[1] = f(X[2]);
+      }
+    }
+  }
+}

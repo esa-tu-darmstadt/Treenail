@@ -1,0 +1,360 @@
+// RUN: %treenail %s | FileCheck %s
+
+// CHECK: coredsl.register local @STRUCT_REG : !hw.struct<x: ui32, y: ui32>
+// CHECK-NEXT: coredsl.register local @NESTED_STRUCT_REG : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+// CHECK-NEXT: coredsl.register local @STRUCT_REGS[32] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+
+InstructionSet Structs {
+  architectural_state {
+    struct Simple {
+      unsigned<32> x, y;
+      signed<16> a, b, c, d;
+    }
+
+    struct Nested {
+      unsigned<32> notNested;
+      struct Simple nested;
+    }
+
+    struct TripleNested {
+      unsigned<32> notNestedAgain;
+      struct Nested nested2;
+    }
+    struct UVec2 {
+      unsigned<32> x, y;
+    }
+
+    struct VecAndInt {
+      signed<32> notNested;
+      struct UVec2 vec;
+    }
+
+    register struct UVec2 STRUCT_REG;
+    register struct VecAndInt NESTED_STRUCT_REG;
+    register struct VecAndInt STRUCT_REGS[32];
+  }
+
+  functions {
+    // Function with struct return type
+    // CHECK-LABEL: func.func @makeSimple(%x : ui32, %y : ui32) -> !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16> {
+    // CHECK-NEXT: %[[V0:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V1:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V3:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V6:[0-9]+]] = hw.struct_create (%[[V0]], %[[V1]], %[[V2]], %[[V3]], %[[V4]], %[[V5]]) : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hw.struct_inject %[[V6]]["x"], %x : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hw.struct_inject %[[V7]]["y"], %y : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: return %[[V8]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: }
+    // CHECK-NEXT: func.func @convertSimple(%arg : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>) -> ui64 {
+    // CHECK-NEXT: %[[V0:[0-9]+]] = hw.struct_extract %arg["x"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V1:[0-9]+]] = hw.struct_extract %arg["y"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V2:[0-9]+]] = hwarith.mul %[[V0]], %[[V1]] : (ui32, ui32) -> ui64
+    // CHECK-NEXT: %[[V3:[0-9]+]] = hw.struct_extract %arg["a"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hw.struct_extract %arg["b"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.mul %[[V3]], %[[V4]] : (si16, si16) -> si32
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.cast %[[V5]] : si32 to ui32
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.add %[[V2]], %[[V6]] : (ui64, ui32) -> ui65
+    // CHECK-NEXT: %[[V8:[0-9]+]] = coredsl.cast %[[V7]] : ui65 to ui64
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hw.struct_extract %arg["c"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hw.struct_extract %arg["d"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.div %[[V9]], %[[V10]] : (si16, si16) -> si17
+    // CHECK-NEXT: %[[V12:[0-9]+]] = coredsl.cast %[[V11]] : si17 to ui32
+    // CHECK-NEXT: %[[V13:[0-9]+]] = hwarith.mul %[[V8]], %[[V12]] : (ui64, ui32) -> ui96
+    // CHECK-NEXT: %[[V14:[0-9]+]] = coredsl.cast %[[V13]] : ui96 to ui64
+    // CHECK-NEXT: return %[[V14]] : ui64
+    // CHECK-NEXT: }
+    // CHECK-NEXT: func.func @makeNested(%notNested : ui32, %simple : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>) -> !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>> {
+    // CHECK-NEXT: %[[V0:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V1:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V3:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V6:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hw.struct_create (%[[V1]], %[[V2]], %[[V3]], %[[V4]], %[[V5]], %[[V6]]) : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hw.struct_create (%[[V0]], %[[V7]]) : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hw.struct_inject %[[V8]]["notNested"], %notNested : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hw.struct_inject %[[V9]]["nested"], %simple : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: return %[[V10]] : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: }
+    struct Simple makeSimple(unsigned<32> x, unsigned<32> y) {
+      struct Simple res;
+      res.x = x;
+      res.y = y;
+      return res;
+    }
+    // Function with struct argument
+    unsigned<64> convertSimple(struct Simple arg) {
+      unsigned<64> retVal = arg.x * arg.y;
+      retVal += (unsigned<32>)(arg.a * arg.b);
+      retVal *= (unsigned<32>)(arg.c / arg.d);
+      return retVal;
+    }
+    // Function with both struct arguments and struct return type
+    struct Nested makeNested(unsigned<32> notNested, struct Simple simple) {
+        struct Nested res;
+        res.notNested = notNested;
+        res.nested = simple;
+        return res;
+    }
+  }
+
+  instructions {
+    // CHECK-LABEL: coredsl.instruction @StructLocalVals{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V1:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V3:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V6:[0-9]+]] = hw.struct_create (%[[V0]], %[[V1]], %[[V2]], %[[V3]], %[[V4]], %[[V5]]) : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V8:[0-9]+]] = coredsl.cast %[[V7]] : ui4 to ui32
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hw.struct_inject %[[V6]]["x"], %[[V8]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hwarith.sub %[[V11]], %[[V10]] : (ui1, ui1) -> si2
+    // CHECK-NEXT: %[[V13:[0-9]+]] = coredsl.cast %[[V12]] : si2 to si16
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hw.struct_inject %[[V9]]["c"], %[[V13]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V15:[0-9]+]] = hw.struct_extract %[[V14]]["x"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V16:[0-9]+]] = hwarith.sub %[[V15]], %rs1 : (ui32, ui5) -> si33
+    // CHECK-NEXT: %[[V17:[0-9]+]] = coredsl.cast %[[V16]] : si33 to ui32
+    // CHECK-NEXT: %[[V18:[0-9]+]] = hw.struct_inject %[[V14]]["x"], %[[V17]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V19:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V20:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V21:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V22:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V23:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V24:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V25:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V26:[0-9]+]] = hw.struct_create (%[[V20]], %[[V21]], %[[V22]], %[[V23]], %[[V24]], %[[V25]]) : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V27:[0-9]+]] = hw.struct_create (%[[V19]], %[[V26]]) : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V28:[0-9]+]] = hw.struct_inject %[[V27]]["nested"], %[[V18]] : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V29:[0-9]+]] = hwarith.constant 42 : ui6
+    // CHECK-NEXT: %[[V30:[0-9]+]] = hw.struct_extract %[[V28]]["nested"] : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V31:[0-9]+]] = coredsl.cast %[[V29]] : ui6 to si16
+    // CHECK-NEXT: %[[V32:[0-9]+]] = hw.struct_inject %[[V30]]["b"], %[[V31]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V33:[0-9]+]] = hw.struct_inject %[[V28]]["nested"], %[[V32]] : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V34:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V35:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V36:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V37:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V38:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V39:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V40:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V41:[0-9]+]] = hwarith.constant 0 : si16
+    // CHECK-NEXT: %[[V42:[0-9]+]] = hw.struct_create (%[[V36]], %[[V37]], %[[V38]], %[[V39]], %[[V40]], %[[V41]]) : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V43:[0-9]+]] = hw.struct_create (%[[V35]], %[[V42]]) : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V44:[0-9]+]] = hw.struct_create (%[[V34]], %[[V43]]) : !hw.struct<notNestedAgain: ui32, nested2: !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>>
+    // CHECK-NEXT: %[[V45:[0-9]+]] = hw.struct_inject %[[V44]]["nested2"], %[[V33]] : !hw.struct<notNestedAgain: ui32, nested2: !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>>
+    // CHECK-NEXT: %[[V46:[0-9]+]] = hw.struct_extract %[[V45]]["nested2"] : !hw.struct<notNestedAgain: ui32, nested2: !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>>
+    // CHECK-NEXT: %[[V47:[0-9]+]] = hw.struct_inject %[[V46]]["nested"], %[[V18]] : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V48:[0-9]+]] = hw.struct_inject %[[V45]]["nested2"], %[[V47]] : !hw.struct<notNestedAgain: ui32, nested2: !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>>
+    // CHECK-NEXT: %[[V49:[0-9]+]] = hwarith.constant 67 : ui7
+    // CHECK-NEXT: %[[V50:[0-9]+]] = hw.struct_extract %[[V48]]["nested2"] : !hw.struct<notNestedAgain: ui32, nested2: !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>>
+    // CHECK-NEXT: %[[V51:[0-9]+]] = hw.struct_extract %[[V50]]["nested"] : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V52:[0-9]+]] = coredsl.cast %[[V49]] : ui7 to si16
+    // CHECK-NEXT: %[[V53:[0-9]+]] = hw.struct_inject %[[V51]]["d"], %[[V52]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V54:[0-9]+]] = hw.struct_inject %[[V50]]["nested"], %[[V53]] : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V55:[0-9]+]] = hw.struct_inject %[[V48]]["nested2"], %[[V54]] : !hw.struct<notNestedAgain: ui32, nested2: !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>>
+    // CHECK-NEXT: %[[V56:[0-9]+]] = hwarith.constant 3 : ui2
+    // CHECK-NEXT: %[[V57:[0-9]+]] = hw.struct_extract %[[V18]]["y"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V58:[0-9]+]] = coredsl.cast %[[V56]] : ui2 to ui5
+    // CHECK-NEXT: %[[V59:[0-9]+]] = coredsl.bitset %[[V57]][4:0] = %[[V58]] : (ui32, ui5) -> ui32
+    // CHECK-NEXT: %[[V60:[0-9]+]] = hw.struct_inject %[[V18]]["y"], %[[V59]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V61:[0-9]+]] = hwarith.constant 42 : ui6
+    // CHECK-NEXT: %[[V62:[0-9]+]] = hw.struct_extract %[[V55]]["nested2"] : !hw.struct<notNestedAgain: ui32, nested2: !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>>
+    // CHECK-NEXT: %[[V63:[0-9]+]] = hw.struct_extract %[[V62]]["nested"] : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V64:[0-9]+]] = hw.struct_extract %[[V63]]["c"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V65:[0-9]+]] = coredsl.cast %[[V61]] : ui6 to ui8
+    // CHECK-NEXT: %[[V66:[0-9]+]] = coredsl.bitset %[[V64]][7:0] = %[[V65]] : (si16, ui8) -> si16
+    // CHECK-NEXT: %[[V67:[0-9]+]] = hw.struct_inject %[[V63]]["c"], %[[V66]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V68:[0-9]+]] = hw.struct_inject %[[V62]]["nested"], %[[V67]] : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V69:[0-9]+]] = hw.struct_inject %[[V55]]["nested2"], %[[V68]] : !hw.struct<notNestedAgain: ui32, nested2: !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>>
+    // CHECK-NEXT: %[[V70:[0-9]+]] = hwarith.constant 6 : ui3
+    // CHECK-NEXT: %[[V71:[0-9]+]] = hwarith.constant 7 : ui3
+    // CHECK-NEXT: %[[V72:[0-9]+]] = coredsl.cast %[[V70]] : ui3 to ui32
+    // CHECK-NEXT: %[[V73:[0-9]+]] = coredsl.cast %[[V71]] : ui3 to ui32
+    // CHECK-NEXT: %[[V74:[0-9]+]] = func.call @makeSimple(%[[V72]], %[[V73]]) : (ui32, ui32) -> !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V75:[0-9]+]] = func.call @convertSimple(%[[V74]]) : (!hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>) -> ui64
+    // CHECK-NEXT: %[[V76:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V77:[0-9]+]] = coredsl.cast %[[V76]] : ui4 to ui32
+    // CHECK-NEXT: %[[V78:[0-9]+]] = func.call @makeNested(%[[V77]], %[[V74]]) : (ui32, !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>) -> !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V79:[0-9]+]] = hwarith.cast %[[V75]] : (ui64) -> i65
+    // CHECK-NEXT: %[[V80:[0-9]+]] = scf.execute_region -> (!hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>) {
+    // CHECK-NEXT: cf.switch %[[V79]] : i65, [
+    // CHECK-NEXT: default: ^default,
+    // CHECK-NEXT: 10: ^case_10,
+    // CHECK-NEXT: 3: ^case_3
+    // CHECK-NEXT: ]
+    // CHECK-NEXT: ^case_10():
+    // CHECK-NEXT: %[[V80:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V81:[0-9]+]] = coredsl.cast %[[V80]] : ui4 to ui32
+    // CHECK-NEXT: %[[V82:[0-9]+]] = hw.struct_inject %[[V74]]["x"], %[[V81]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: cf.br ^switch_end(%[[V82]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>)
+    // CHECK-NEXT: ^case_3():
+    // CHECK-NEXT: %[[V83:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V84:[0-9]+]] = coredsl.cast %[[V83]] : ui4 to ui32
+    // CHECK-NEXT: %[[V85:[0-9]+]] = hw.struct_inject %[[V74]]["y"], %[[V84]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: cf.br ^switch_end(%[[V85]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>)
+    // CHECK-NEXT: ^default():
+    // CHECK-NEXT: cf.br ^switch_end(%[[V74]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>)
+    // CHECK-NEXT: ^switch_end(%[[V86:[0-9]+]]: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>):
+    // CHECK-NEXT: scf.yield %[[V86]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: }
+    // CHECK-NEXT: %[[V81:[0-9]+]] = hw.struct_inject %[[V78]]["nested"], %[[V80]] : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    // CHECK-NEXT: %[[V82:[0-9]+]] = hw.struct_extract %[[V80]]["x"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V83:[0-9]+]], %[[V84:[0-9]+]] = scf.while (%[[V83:[0-9]+]] = %[[V82]], %[[V84:[0-9]+]] = %[[V80]]) : (ui32, !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>) -> (ui32, !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>) {
+    // CHECK-NEXT: %[[V85:[0-9]+]] = hw.struct_extract %[[V84]]["y"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V87:[0-9]+]] = hwarith.icmp lt %[[V83]], %[[V85]] : ui32, ui32
+    // CHECK-NEXT: %[[V86:[0-9]+]] = hwarith.cast %[[V87]] : (i1) -> ui1
+    // CHECK-NEXT: %[[V88:[0-9]+]] = coredsl.cast %[[V86]] : ui1 to i1
+    // CHECK-NEXT: scf.condition(%[[V88]]) %[[V83]], %[[V84]] : ui32, !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: } do {
+    // CHECK-NEXT: ^bb0(%[[V83:[0-9]+]]: ui32, %[[V84:[0-9]+]]: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>):
+    // CHECK-NEXT: %[[V85:[0-9]+]] = hw.struct_extract %[[V84]]["y"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V86:[0-9]+]] = hwarith.mul %[[V83]], %[[V85]] : (ui32, ui32) -> ui64
+    // CHECK-NEXT: %[[V87:[0-9]+]] = coredsl.cast %[[V86]] : ui64 to ui32
+    // CHECK-NEXT: %[[V88:[0-9]+]] = hw.struct_extract %[[V84]]["y"] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V89:[0-9]+]] = hwarith.sub %[[V88]], %[[V87]] : (ui32, ui32) -> si33
+    // CHECK-NEXT: %[[V90:[0-9]+]] = coredsl.cast %[[V89]] : si33 to ui32
+    // CHECK-NEXT: %[[V91:[0-9]+]] = hw.struct_inject %[[V84]]["y"], %[[V90]] : !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: %[[V92:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V93:[0-9]+]] = hwarith.add %[[V83]], %[[V92]] : (ui32, ui1) -> ui33
+    // CHECK-NEXT: %[[V94:[0-9]+]] = coredsl.cast %[[V93]] : ui33 to ui32
+    // CHECK-NEXT: scf.yield %[[V94]], %[[V91]] : ui32, !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>
+    // CHECK-NEXT: }
+    // CHECK-NEXT: %[[V85:[0-9]+]] = hw.struct_inject %[[V81]]["nested"], %[[V84]] : !hw.struct<notNested: ui32, nested: !hw.struct<x: ui32, y: ui32, a: si16, b: si16, c: si16, d: si16>>
+    StructLocalVals {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        struct Simple localStruct;
+        // Member access
+        localStruct.x = 10;
+        localStruct.c = -1;
+        localStruct.x -= rs1;
+        struct Nested nestedStruct;
+        // Nested access
+        nestedStruct.nested = localStruct;
+        nestedStruct.nested.b = 42;
+        struct TripleNested triple;
+        triple.nested2 = nestedStruct;
+        triple.nested2.nested = localStruct;
+        triple.nested2.nested.d = 67;
+        // bit access to members
+        localStruct.y[4:0] = 3;
+        triple.nested2.nested.c[7:0] = 42;
+        // function calls
+        struct Simple simple = makeSimple(6, 7);
+        unsigned<64> converted = convertSimple(simple);
+        struct Nested nested = makeNested(10, simple);
+        // Struct modified in switch statement
+        switch (converted) {
+          case 10:
+            simple.x = 10;
+            break;
+          case 3:
+            simple.y = 10;
+            break;
+          default:
+            break;
+        }
+        nested.nested = simple;
+        // For loop that compiles to scf while
+        for (unsigned<32> i = simple.x; i < simple.y; ++i) {
+            simple.y -= (unsigned<32>)(i * simple.y);
+        }
+        nested.nested = simple;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @StructReg{{ }}
+    // CHECK: %[[V0:[0-9]+]] = coredsl.get @STRUCT_REG : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V1:[0-9]+]] = coredsl.cast %rs1 : ui5 to ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = hw.struct_inject %[[V0]]["x"], %[[V1]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: coredsl.set @STRUCT_REG = %[[V2]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V3:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hw.struct_create (%[[V3]], %[[V4]]) : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V6:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hw.struct_create (%[[V6]], %[[V7]]) : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.icmp eq %rs1, %[[V9]] : ui5, ui1
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.cast %[[V11]] : (i1) -> ui1
+    // CHECK-NEXT: %[[V12:[0-9]+]] = coredsl.cast %[[V10]] : ui1 to i1
+    // CHECK-NEXT: %[[V13:[0-9]+]] = scf.if %[[V12]] -> (!hw.struct<x: ui32, y: ui32>) {
+    // CHECK-NEXT: scf.yield %[[V5]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: scf.yield %[[V8]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: }
+    // CHECK-NEXT: coredsl.set @STRUCT_REG = %[[V13]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V15:[0-9]+]] = coredsl.get @STRUCT_REG : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V16:[0-9]+]] = hw.struct_extract %[[V15]]["x"] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V17:[0-9]+]] = hwarith.sub %[[V16]], %[[V14]] : (ui32, ui1) -> si33
+    // CHECK-NEXT: %[[V18:[0-9]+]] = coredsl.cast %[[V17]] : si33 to ui32
+    // CHECK-NEXT: %[[V19:[0-9]+]] = hw.struct_inject %[[V15]]["x"], %[[V18]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: coredsl.set @STRUCT_REG = %[[V19]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V20:[0-9]+]] = hwarith.constant 7 : ui3
+    // CHECK-NEXT: %[[V21:[0-9]+]] = coredsl.get @NESTED_STRUCT_REG : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: %[[V22:[0-9]+]] = hw.struct_extract %[[V21]]["vec"] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: %[[V23:[0-9]+]] = coredsl.cast %[[V20]] : ui3 to ui32
+    // CHECK-NEXT: %[[V24:[0-9]+]] = hw.struct_inject %[[V22]]["x"], %[[V23]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V25:[0-9]+]] = hw.struct_inject %[[V21]]["vec"], %[[V24]] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: coredsl.set @NESTED_STRUCT_REG = %[[V25]] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: %[[V26:[0-9]+]] = hwarith.constant 255 : ui8
+    // CHECK-NEXT: %[[V27:[0-9]+]] = coredsl.get @STRUCT_REG : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V28:[0-9]+]] = hw.struct_extract %[[V27]]["x"] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V29:[0-9]+]] = coredsl.bitset %[[V28]][7:0] = %[[V26]] : (ui32, ui8) -> ui32
+    // CHECK-NEXT: %[[V30:[0-9]+]] = hw.struct_inject %[[V27]]["x"], %[[V29]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: coredsl.set @STRUCT_REG = %[[V30]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V31:[0-9]+]] = coredsl.get @NESTED_STRUCT_REG : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: coredsl.set @STRUCT_REGS[2] = %[[V31]] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: %[[V32:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V33:[0-9]+]] = coredsl.get @STRUCT_REGS[%rs1 : ui5] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: %[[V34:[0-9]+]] = coredsl.cast %[[V32]] : ui4 to si32
+    // CHECK-NEXT: %[[V35:[0-9]+]] = hw.struct_inject %[[V33]]["notNested"], %[[V34]] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: coredsl.set @STRUCT_REGS[%rs1 : ui5] = %[[V35]] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: %[[V36:[0-9]+]] = coredsl.get @STRUCT_REGS[31] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: coredsl.set @NESTED_STRUCT_REG = %[[V36]] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: %[[V37:[0-9]+]] = coredsl.get @STRUCT_REGS[0] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: %[[V38:[0-9]+]] = hw.struct_extract %[[V37]]["vec"] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+    // CHECK-NEXT: %[[V39:[0-9]+]] = hw.struct_extract %[[V38]]["x"] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V40:[0-9]+]] = coredsl.get @STRUCT_REG : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V41:[0-9]+]] = hw.struct_inject %[[V40]]["y"], %[[V39]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: coredsl.set @STRUCT_REG = %[[V41]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V42:[0-9]+]] = coredsl.get @STRUCT_REGS[%rs1 : ui5, 0:10] : ui1056
+    StructReg {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        // Reading whole register
+        struct UVec2 localStruct = STRUCT_REG;
+        localStruct.x = rs1;
+        // Writing whole register
+        STRUCT_REG = localStruct;
+        // Conditional expression with register type
+        struct UVec2 a, b;
+        a = (rs1 == 1) ? a : b;
+        STRUCT_REG = a;
+        // Register member read / write
+        STRUCT_REG.x -= 1;
+        // Register nested member write
+        NESTED_STRUCT_REG.vec.x = 7;
+        // Bit access to members
+        STRUCT_REG.x[7:0] = 255;
+        // Simple register file write
+        STRUCT_REGS[2] = NESTED_STRUCT_REG;
+        // Register file nested write
+        STRUCT_REGS[rs1].notNested = 10;
+        // Register file read
+        NESTED_STRUCT_REG = STRUCT_REGS[31];
+        // Register file nested read
+        STRUCT_REG.y = STRUCT_REGS[0].vec.x;
+        unsigned<1056> val = STRUCT_REGS[rs1:rs1 + 10];
+      }
+    }
+  }
+}

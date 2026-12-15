@@ -1,0 +1,57 @@
+// RUN: %treenail %s | FileCheck %s
+
+InstructionSet LvalueSideEffects {
+  architectural_state {
+    struct Vec {
+      unsigned<32> x, y;
+    }
+
+    register unsigned<32> X[32];
+    register struct Vec VECS[32];
+  }
+  instructions {
+    // The index of an lvalue that is both read and written must only be
+    // evaluated once
+    // CHECK-LABEL: coredsl.instruction @CompoundAssignment{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V1:[0-9]+]] = hwarith.add %rs1, %[[V0]] : (ui5, ui1) -> ui6
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V1]] : ui6 to ui5
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.get @X[%rs1 : ui5] : ui32
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.add %[[V3]], %imm : (ui32, ui12) -> ui33
+    // CHECK-NEXT: %[[V5:[0-9]+]] = coredsl.cast %[[V4]] : ui33 to ui32
+    // CHECK-NEXT: coredsl.set @X[%rs1 : ui5] = %[[V5]] : ui32
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.cast %[[V2]] : ui5 to ui32
+    // CHECK-NEXT: coredsl.set @X[%rd : ui5] = %[[V6]] : ui32
+    // CHECK-NEXT: coredsl.end
+    CompoundAssignment {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        unsigned<5> i = rs1;
+        X[i++] += imm;
+        X[rd] = i;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @Increment{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V1:[0-9]+]] = hwarith.add %rs1, %[[V0]] : (ui5, ui1) -> ui6
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V1]] : ui6 to ui5
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.get @VECS[%rs1 : ui5] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hw.struct_extract %[[V3]]["y"] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V6:[0-9]+]] = hwarith.add %[[V4]], %[[V5]] : (ui32, ui1) -> ui33
+    // CHECK-NEXT: %[[V7:[0-9]+]] = coredsl.cast %[[V6]] : ui33 to ui32
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hw.struct_inject %[[V3]]["y"], %[[V7]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: coredsl.set @VECS[%rs1 : ui5] = %[[V8]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V9:[0-9]+]] = coredsl.cast %[[V2]] : ui5 to ui32
+    // CHECK-NEXT: coredsl.set @X[%rd : ui5] = %[[V9]] : ui32
+    // CHECK-NEXT: coredsl.end
+    Increment {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b011 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        unsigned<5> i = rs1;
+        ++VECS[i++].y;
+        X[rd] = i;
+      }
+    }
+  }
+}

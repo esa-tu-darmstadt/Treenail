@@ -1,0 +1,672 @@
+// RUN: %treenail %s | FileCheck %s
+
+InstructionSet TestScfForLoop {
+    architectural_state {
+      unsigned int XLEN = 32;
+      unsigned int RFS = 32;
+      register unsigned<XLEN> X[RFS] [[is_main_reg]];
+      extern unsigned<8> MEM[1 << XLEN] [[is_main_mem]];
+      register unsigned<XLEN> TEST_REG = 10;
+      unsigned<XLEN> &REG_REF = TEST_REG;
+      unsigned<XLEN> &REG_REF_REF = REG_REF;
+      unsigned<4> &REG_BIT_REF = REG_REF[3:0];
+      struct Vec2 {
+        unsigned<32> x, y;
+      }
+    }
+
+  instructions {
+    // CHECK-LABEL: coredsl.instruction @ConstBoundsLT{{ }}
+    // CHECK: %[[V10:[0-9]+]] = hw.constant 0 : i5
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hw.constant 20 : i5
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hw.constant 1 : i5
+    // CHECK-NEXT: %[[V13:[0-9]+]] = scf.for unsigned %[[V13:[0-9]+]] = %[[V10]] to %[[V11]] step %[[V12]] iter_args(%[[V16:[0-9]+]] = %[[V9:[0-9]+]]) -> (ui32) : i5 {
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hwarith.cast %[[V13]] : (i5) -> ui5
+    // CHECK-NEXT: %[[V15:[0-9]+]] = coredsl.cast %[[V14]] : ui5 to ui32
+    // CHECK-NEXT: %[[V18:[0-9]+]] = hwarith.add %rs1, %[[V15]] : (ui5, ui32) -> ui33
+    // CHECK-NEXT: %[[V19:[0-9]+]] = coredsl.cast %[[V18]] : ui33 to ui32
+    // CHECK-NEXT: %[[V17:[0-9]+]] = coredsl.get @MEM[%[[V19]] : ui32] : ui8
+    // CHECK-NEXT: %[[V20:[0-9]+]] = hwarith.add %[[V16]], %[[V17]] : (ui32, ui8) -> ui33
+    // CHECK-NEXT: %[[V21:[0-9]+]] = coredsl.cast %[[V20]] : ui33 to ui32
+    // CHECK-NEXT: scf.yield %[[V21]] : ui32
+    // CHECK-NEXT: }
+    ConstBoundsLT {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = 0; i < 20; ++i) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @ConstBoundsLE{{ }}
+    // CHECK: %[[V10:[0-9]+]] = hw.constant 0 : i5
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hw.constant 21 : i5
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hw.constant 1 : i5
+    // CHECK-NEXT: %[[V13:[0-9]+]] = scf.for unsigned %[[V13:[0-9]+]] = %[[V10]] to %[[V11]] step %[[V12]] iter_args(%[[V16:[0-9]+]] = %[[V9:[0-9]+]]) -> (ui32) : i5 {
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hwarith.cast %[[V13]] : (i5) -> ui5
+    // CHECK-NEXT: %[[V15:[0-9]+]] = coredsl.cast %[[V14]] : ui5 to ui32
+    // CHECK-NEXT: %[[V18:[0-9]+]] = hwarith.add %rs1, %[[V15]] : (ui5, ui32) -> ui33
+    // CHECK-NEXT: %[[V19:[0-9]+]] = coredsl.cast %[[V18]] : ui33 to ui32
+    // CHECK-NEXT: %[[V17:[0-9]+]] = coredsl.get @MEM[%[[V19]] : ui32] : ui8
+    // CHECK-NEXT: %[[V20:[0-9]+]] = hwarith.add %[[V16]], %[[V17]] : (ui32, ui8) -> ui33
+    // CHECK-NEXT: %[[V21:[0-9]+]] = coredsl.cast %[[V20]] : ui33 to ui32
+    // CHECK-NEXT: scf.yield %[[V21]] : ui32
+    // CHECK-NEXT: }
+    ConstBoundsLE {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = 0; i <= 20; i++) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @ConstBoundsStep2{{ }}
+    // CHECK: %[[V10:[0-9]+]] = hw.constant 0 : i5
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hw.constant 20 : i5
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hw.constant 2 : i5
+    // CHECK-NEXT: %[[V13:[0-9]+]] = scf.for unsigned %[[V13:[0-9]+]] = %[[V10]] to %[[V11]] step %[[V12]] iter_args(%[[V16:[0-9]+]] = %[[V9:[0-9]+]]) -> (ui32) : i5 {
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hwarith.cast %[[V13]] : (i5) -> ui5
+    // CHECK-NEXT: %[[V15:[0-9]+]] = coredsl.cast %[[V14]] : ui5 to ui32
+    // CHECK-NEXT: %[[V18:[0-9]+]] = hwarith.add %rs1, %[[V15]] : (ui5, ui32) -> ui33
+    // CHECK-NEXT: %[[V19:[0-9]+]] = coredsl.cast %[[V18]] : ui33 to ui32
+    // CHECK-NEXT: %[[V17:[0-9]+]] = coredsl.get @MEM[%[[V19]] : ui32] : ui8
+    // CHECK-NEXT: %[[V20:[0-9]+]] = hwarith.add %[[V16]], %[[V17]] : (ui32, ui8) -> ui33
+    // CHECK-NEXT: %[[V21:[0-9]+]] = coredsl.cast %[[V20]] : ui33 to ui32
+    // CHECK-NEXT: scf.yield %[[V21]] : ui32
+    // CHECK-NEXT: }
+    ConstBoundsStep2 {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = 0; i < 20; i += 2) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @ConstBoundsGT{{ }}
+    // CHECK: %[[V10:[0-9]+]] = hw.constant -1 : i6
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hw.constant 20 : i6
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hw.constant 2 : i6
+    // CHECK-NEXT: %[[V13:[0-9]+]] = scf.for %[[V13:[0-9]+]] = %[[V10]] to %[[V11]] step %[[V12]] iter_args(%[[V18:[0-9]+]] = %[[V9:[0-9]+]]) -> (ui32) : i6 {
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hw.constant 0 : i6
+    // CHECK-NEXT: %[[V15:[0-9]+]] = comb.sub %[[V14]], %[[V13]] : i6
+    // CHECK-NEXT: %[[V16:[0-9]+]] = hwarith.cast %[[V15]] : (i6) -> si6
+    // CHECK-NEXT: %[[V17:[0-9]+]] = coredsl.cast %[[V16]] : si6 to si32
+    // CHECK-NEXT: %[[V20:[0-9]+]] = hwarith.add %rs1, %[[V17]] : (ui5, si32) -> si33
+    // CHECK-NEXT: %[[V21:[0-9]+]] = coredsl.cast %[[V20]] : si33 to ui32
+    // CHECK-NEXT: %[[V19:[0-9]+]] = coredsl.get @MEM[%[[V21]] : ui32] : ui8
+    // CHECK-NEXT: %[[V22:[0-9]+]] = hwarith.add %[[V18]], %[[V19]] : (ui32, ui8) -> ui33
+    // CHECK-NEXT: %[[V23:[0-9]+]] = coredsl.cast %[[V22]] : ui33 to ui32
+    // CHECK-NEXT: scf.yield %[[V23]] : ui32
+    // CHECK-NEXT: }
+    ConstBoundsGT {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (signed<32> i = 1; i > -20; i -= 2) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @ConstBoundsGE{{ }}
+    // CHECK: %[[V10:[0-9]+]] = hw.constant -1 : i6
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hw.constant 21 : i6
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hw.constant 2 : i6
+    // CHECK-NEXT: %[[V13:[0-9]+]] = scf.for %[[V13:[0-9]+]] = %[[V10]] to %[[V11]] step %[[V12]] iter_args(%[[V18:[0-9]+]] = %[[V9:[0-9]+]]) -> (ui32) : i6 {
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hw.constant 0 : i6
+    // CHECK-NEXT: %[[V15:[0-9]+]] = comb.sub %[[V14]], %[[V13]] : i6
+    // CHECK-NEXT: %[[V16:[0-9]+]] = hwarith.cast %[[V15]] : (i6) -> si6
+    // CHECK-NEXT: %[[V17:[0-9]+]] = coredsl.cast %[[V16]] : si6 to si32
+    // CHECK-NEXT: %[[V20:[0-9]+]] = hwarith.add %rs1, %[[V17]] : (ui5, si32) -> si33
+    // CHECK-NEXT: %[[V21:[0-9]+]] = coredsl.cast %[[V20]] : si33 to ui32
+    // CHECK-NEXT: %[[V19:[0-9]+]] = coredsl.get @MEM[%[[V21]] : ui32] : ui8
+    // CHECK-NEXT: %[[V22:[0-9]+]] = hwarith.add %[[V18]], %[[V19]] : (ui32, ui8) -> ui33
+    // CHECK-NEXT: %[[V23:[0-9]+]] = coredsl.cast %[[V22]] : ui33 to ui32
+    // CHECK-NEXT: scf.yield %[[V23]] : ui32
+    // CHECK-NEXT: }
+    ConstBoundsGE {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (signed<32> i = 1; i >= -20; i -= 2) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @ConstBoundNotViableModifiedIteratorAssignExpr{{ }}
+    // CHECK-NOT: scf.for
+    ConstBoundNotViableModifiedIteratorAssignExpr {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (signed<32> i = 1; i >= -20; i -= 2) {
+          if (i % 5 == 0) {
+            i = 0;
+          }
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @ConstBoundNotViableModifiedIteratorPostfix{{ }}
+    // CHECK-NOT: scf.for
+    ConstBoundNotViableModifiedIteratorPostfix {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (signed<32> i = 1; i >= -20; i -= 2) {
+          if (i % 5 == 0) {
+            i--;
+          }
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @ConstBoundNotViableModifiedIteratorPrefix{{ }}
+    // CHECK-NOT: scf.for
+    ConstBoundNotViableModifiedIteratorPrefix {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (signed<32> i = 1; i >= -20; i -= 2) {
+          if (i % 5 == 0) {
+            ++i;
+          }
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @NotViableExprInit{{ }}
+    // CHECK-NOT: scf.for
+    NotViableExprInit {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = MEM[Imm6]; i < 10; i += 2) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @NotViableExprBound{{ }}
+    // CHECK-NOT: scf.for
+    NotViableExprBound {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = 0; i < MEM[Imm6]; i += 2) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @NotViableExprStep{{ }}
+    // CHECK-NOT: scf.for
+    NotViableExprStep {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = 0; i < MEM[Imm6]; i += 2) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundsLT{{ }}
+    // CHECK: %[[V1:[0-9]+]] = coredsl.cast %Imm6 : ui6 to ui32
+    // CHECK-NEXT: %[[V0:[0-9]+]] = coredsl.get @MEM[%[[V1]] : ui32] : ui8
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V0]] : ui8 to ui32
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.add %Imm6, %[[V4]] : (ui6, ui1) -> ui7
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.cast %[[V5]] : ui7 to ui32
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.get @MEM[%[[V6]] : ui32] : ui8
+    // CHECK-NEXT: %[[V7:[0-9]+]] = coredsl.cast %[[V3]] : ui8 to ui32
+    // CHECK-NEXT: %[[V8:[0-9]+]] = coredsl.get @X[%rs1 : ui5] : ui32
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V10:[0-9]+]] = coredsl.cast %[[V9]] : ui1 to ui32
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.cast %[[V2]] : (ui32) -> i32
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hwarith.cast %[[V7]] : (ui32) -> i32
+    // CHECK-NEXT: %[[V13:[0-9]+]] = hwarith.cast %[[V8]] : (ui32) -> i32
+    // CHECK-NEXT: %[[V14:[0-9]+]] = scf.for unsigned %[[V14:[0-9]+]] = %[[V11]] to %[[V12]] step %[[V13]] iter_args(%[[V16:[0-9]+]] = %[[V10]]) -> (ui32) : i32 {
+    // CHECK-NEXT: %[[V15:[0-9]+]] = hwarith.cast %[[V14]] : (i32) -> ui32
+    // CHECK-NEXT: %[[V18:[0-9]+]] = hwarith.add %rs1, %[[V15]] : (ui5, ui32) -> ui33
+    // CHECK-NEXT: %[[V19:[0-9]+]] = coredsl.cast %[[V18]] : ui33 to ui32
+    // CHECK-NEXT: %[[V17:[0-9]+]] = coredsl.get @MEM[%[[V19]] : ui32] : ui8
+    // CHECK-NEXT: %[[V20:[0-9]+]] = hwarith.add %[[V16]], %[[V17]] : (ui32, ui8) -> ui33
+    // CHECK-NEXT: %[[V21:[0-9]+]] = coredsl.cast %[[V20]] : ui33 to ui32
+    // CHECK-NEXT: scf.yield %[[V21]] : ui32
+    // CHECK-NEXT: }
+    RuntimeBoundsLT {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> step = X[rs1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = x; i < y; i += step) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundsLE{{ }}
+    // CHECK: %[[V1:[0-9]+]] = coredsl.cast %Imm6 : ui6 to ui32
+    // CHECK-NEXT: %[[V0:[0-9]+]] = coredsl.get @MEM[%[[V1]] : ui32] : ui8
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V0]] : ui8 to ui32
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.add %Imm6, %[[V4]] : (ui6, ui1) -> ui7
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.cast %[[V5]] : ui7 to ui32
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.get @MEM[%[[V6]] : ui32] : ui8
+    // CHECK-NEXT: %[[V7:[0-9]+]] = coredsl.cast %[[V3]] : ui8 to ui32
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V9:[0-9]+]] = coredsl.cast %[[V8]] : ui1 to ui32
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.add %[[V7]], %[[V10]] : (ui32, ui1) -> ui33
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hwarith.cast %[[V2]] : (ui32) -> i33
+    // CHECK-NEXT: %[[V13:[0-9]+]] = hwarith.cast %[[V11]] : (ui33) -> i33
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hw.constant 1 : i33
+    // CHECK-NEXT: %[[V15:[0-9]+]] = scf.for unsigned %[[V15:[0-9]+]] = %[[V12]] to %[[V13]] step %[[V14]] iter_args(%[[V18:[0-9]+]] = %[[V9]]) -> (ui32) : i33 {
+    // CHECK-NEXT: %[[V16:[0-9]+]] = hwarith.cast %[[V15]] : (i33) -> ui33
+    // CHECK-NEXT: %[[V17:[0-9]+]] = coredsl.cast %[[V16]] : ui33 to ui32
+    // CHECK-NEXT: %[[V20:[0-9]+]] = hwarith.add %rs1, %[[V17]] : (ui5, ui32) -> ui33
+    // CHECK-NEXT: %[[V21:[0-9]+]] = coredsl.cast %[[V20]] : ui33 to ui32
+    // CHECK-NEXT: %[[V19:[0-9]+]] = coredsl.get @MEM[%[[V21]] : ui32] : ui8
+    // CHECK-NEXT: %[[V22:[0-9]+]] = hwarith.add %[[V18]], %[[V19]] : (ui32, ui8) -> ui33
+    // CHECK-NEXT: %[[V23:[0-9]+]] = coredsl.cast %[[V22]] : ui33 to ui32
+    // CHECK-NEXT: scf.yield %[[V23]] : ui32
+    // CHECK-NEXT: }
+    RuntimeBoundsLE {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = x; i <= y; i++) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundsGT{{ }}
+    // CHECK: %[[V1:[0-9]+]] = coredsl.cast %Imm6 : ui6 to ui32
+    // CHECK-NEXT: %[[V0:[0-9]+]] = coredsl.get @MEM[%[[V1]] : ui32] : ui8
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V0]] : ui8 to si32
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.add %Imm6, %[[V4]] : (ui6, ui1) -> ui7
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.cast %[[V5]] : ui7 to ui32
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.get @MEM[%[[V6]] : ui32] : ui8
+    // CHECK-NEXT: %[[V7:[0-9]+]] = coredsl.cast %[[V3]] : ui8 to si32
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V9:[0-9]+]] = coredsl.cast %[[V8]] : ui1 to ui32
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.sub %[[V10]], %[[V2]] : (ui1, si32) -> si33
+    // CHECK-NEXT: %[[V12:[0-9]+]] = coredsl.cast %[[V11]] : si33 to si32
+    // CHECK-NEXT: %[[V13:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hwarith.sub %[[V13]], %[[V7]] : (ui1, si32) -> si33
+    // CHECK-NEXT: %[[V15:[0-9]+]] = coredsl.cast %[[V14]] : si33 to si32
+    // CHECK-NEXT: %[[V16:[0-9]+]] = hwarith.cast %[[V12]] : (si32) -> i32
+    // CHECK-NEXT: %[[V17:[0-9]+]] = hwarith.cast %[[V15]] : (si32) -> i32
+    // CHECK-NEXT: %[[V18:[0-9]+]] = hw.constant 2 : i32
+    // CHECK-NEXT: %[[V19:[0-9]+]] = scf.for %[[V19:[0-9]+]] = %[[V16]] to %[[V17]] step %[[V18]] iter_args(%[[V23:[0-9]+]] = %[[V9]]) -> (ui32) : i32 {
+    // CHECK-NEXT: %[[V20:[0-9]+]] = hw.constant 0 : i32
+    // CHECK-NEXT: %[[V21:[0-9]+]] = comb.sub %[[V20]], %[[V19]] : i32
+    // CHECK-NEXT: %[[V22:[0-9]+]] = hwarith.cast %[[V21]] : (i32) -> si32
+    // CHECK-NEXT: %[[V25:[0-9]+]] = hwarith.add %rs1, %[[V22]] : (ui5, si32) -> si33
+    // CHECK-NEXT: %[[V26:[0-9]+]] = coredsl.cast %[[V25]] : si33 to ui32
+    // CHECK-NEXT: %[[V24:[0-9]+]] = coredsl.get @MEM[%[[V26]] : ui32] : ui8
+    // CHECK-NEXT: %[[V27:[0-9]+]] = hwarith.add %[[V23]], %[[V24]] : (ui32, ui8) -> ui33
+    // CHECK-NEXT: %[[V28:[0-9]+]] = coredsl.cast %[[V27]] : ui33 to ui32
+    // CHECK-NEXT: scf.yield %[[V28]] : ui32
+    // CHECK-NEXT: }
+    RuntimeBoundsGT {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        signed<32> x = MEM[Imm6];
+        signed<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (signed<32> i = x; i > y; i -= 2) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundsGE{{ }}
+    // CHECK: %[[V1:[0-9]+]] = coredsl.cast %Imm6 : ui6 to ui32
+    // CHECK-NEXT: %[[V0:[0-9]+]] = coredsl.get @MEM[%[[V1]] : ui32] : ui8
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V0]] : ui8 to si32
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.add %Imm6, %[[V4]] : (ui6, ui1) -> ui7
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.cast %[[V5]] : ui7 to ui32
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.get @MEM[%[[V6]] : ui32] : ui8
+    // CHECK-NEXT: %[[V7:[0-9]+]] = coredsl.cast %[[V3]] : ui8 to si32
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V9:[0-9]+]] = coredsl.cast %[[V8]] : ui1 to ui32
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.sub %[[V7]], %[[V10]] : (si32, ui1) -> si33
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V13:[0-9]+]] = hwarith.sub %[[V12]], %[[V2]] : (ui1, si32) -> si33
+    // CHECK-NEXT: %[[V14:[0-9]+]] = coredsl.cast %[[V13]] : si33 to si32
+    // CHECK-NEXT: %[[V15:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V16:[0-9]+]] = hwarith.sub %[[V15]], %[[V11]] : (ui1, si33) -> si34
+    // CHECK-NEXT: %[[V17:[0-9]+]] = coredsl.cast %[[V16]] : si34 to si33
+    // CHECK-NEXT: %[[V18:[0-9]+]] = hwarith.cast %[[V14]] : (si32) -> i33
+    // CHECK-NEXT: %[[V19:[0-9]+]] = hwarith.cast %[[V17]] : (si33) -> i33
+    // CHECK-NEXT: %[[V20:[0-9]+]] = hw.constant 2 : i33
+    // CHECK-NEXT: %[[V21:[0-9]+]] = scf.for %[[V21:[0-9]+]] = %[[V18]] to %[[V19]] step %[[V20]] iter_args(%[[V26:[0-9]+]] = %[[V9]]) -> (ui32) : i33 {
+    // CHECK-NEXT: %[[V22:[0-9]+]] = hw.constant 0 : i33
+    // CHECK-NEXT: %[[V23:[0-9]+]] = comb.sub %[[V22]], %[[V21]] : i33
+    // CHECK-NEXT: %[[V24:[0-9]+]] = hwarith.cast %[[V23]] : (i33) -> si33
+    // CHECK-NEXT: %[[V25:[0-9]+]] = coredsl.cast %[[V24]] : si33 to si32
+    // CHECK-NEXT: %[[V28:[0-9]+]] = hwarith.add %rs1, %[[V25]] : (ui5, si32) -> si33
+    // CHECK-NEXT: %[[V29:[0-9]+]] = coredsl.cast %[[V28]] : si33 to ui32
+    // CHECK-NEXT: %[[V27:[0-9]+]] = coredsl.get @MEM[%[[V29]] : ui32] : ui8
+    // CHECK-NEXT: %[[V30:[0-9]+]] = hwarith.add %[[V26]], %[[V27]] : (ui32, ui8) -> ui33
+    // CHECK-NEXT: %[[V31:[0-9]+]] = coredsl.cast %[[V30]] : ui33 to ui32
+    // CHECK-NEXT: scf.yield %[[V31]] : ui32
+    // CHECK-NEXT: }
+    RuntimeBoundsGE {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        signed<32> x = MEM[Imm6];
+        signed<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (signed<32> i = x; i >= y; i -= 2) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundedNotViableIteratorModified{{ }}
+    // CHECK-NOT: scf.for
+    RuntimeBoundedNotViableIteratorModified {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = x; i < y; ++i) {
+          if (MEM[rs1 + i] == 123) {
+            i += 10; // iterator modified -> can't use scf.for
+          }
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundedNotViableBoundModified{{ }}
+    // CHECK-NOT: scf.for
+    RuntimeBoundedNotViableBoundModified {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = x; i < y; ++i) {
+          if (MEM[rs1 + i] == 123) {
+            y += 10; // bound modified -> can't use scf.for
+          }
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundedViableRef{{ }}
+    // CHECK: scf.for
+    RuntimeBoundedViableRef {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = x; i < REG_REF; ++i) {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundedViableRefModification{{ }}
+    // CHECK: scf.for
+    RuntimeBoundedViableRefModification {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = x; i < REG_REF; ++i) {
+          if (MEM[rs1 + i] == 123) {
+            X[0] += 2;
+          }
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundedNotViableModifiedBoundPointee{{ }}
+    // CHECK-NOT: scf.for
+    RuntimeBoundedNotViableModifiedBoundPointee {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = x; i < REG_REF; ++i) {
+          if (MEM[rs1 + i] == 123) {
+            TEST_REG += 2; // modifies REG_REF
+          }
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundedNotViableModifiedBoundPointer{{ }}
+    // CHECK-NOT: scf.for
+    RuntimeBoundedNotViableModifiedBoundPointer {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = x; i < TEST_REG; ++i) {
+          if (MEM[rs1 + i] == 123) {
+            REG_REF += 2;
+          }
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundedNotViableModifiedBoundInArrayAccess{{ }}
+    // CHECK-NOT: scf.for
+    RuntimeBoundedNotViableModifiedBoundInArrayAccess {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = x; i < TEST_REG; ++i) {
+          sum += MEM[rs1 + i++];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundedNotViableModifiedBoundMultipleRef{{ }}
+    // CHECK-NOT: scf.for
+    RuntimeBoundedNotViableModifiedBoundMultipleRef {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = x; i < REG_REF; ++i) {
+          if (MEM[rs1 + i] == 123) {
+            REG_REF_REF += 2;
+          }
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundedViableBitRef{{ }}
+    // CHECK-NOT: scf.for
+    RuntimeBoundedViableBitRef {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = x; i < REG_BIT_REF; ++i) {
+          if (MEM[rs1 + i] == 123) {
+            X[2] += 2;
+          }
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RuntimeBoundedNotViableModifiedBoundMultipleBitRef{{ }}
+    // CHECK-NOT: scf.for
+    RuntimeBoundedNotViableModifiedBoundMultipleBitRef {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = x; i < REG_BIT_REF; ++i) {
+          if (MEM[rs1 + i] == 123) {
+            REG_REF_REF += 2;
+          }
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @NotViableStepModified{{ }}
+    // CHECK-NOT: scf.for
+    NotViableStepModified {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<32> y = MEM[Imm6 + 1];
+        unsigned<32> sum = 0;
+        unsigned<32> step = MEM[Imm6 + 2];
+        for (unsigned<32> i = x; i < y; i += step) {
+          if (MEM[rs1 + i] == 123) {
+            step *= 2;
+          }
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // The for-loop's [[...]] attributes are forwarded onto the emitted scf.for
+    // as discardable `coredsl.attr.<name>` attributes. `unroll`/`pipeline` are
+    // custom names (frontend warning only) and forward as-is.
+    // CHECK-LABEL: coredsl.instruction @AttributedForLoop{{ }}
+    // CHECK: scf.for
+    // CHECK: } {coredsl.attr.unroll, coredsl.attr.pipeline = 2}
+    AttributedForLoop {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> sum = 0;
+        for (unsigned<32> i = 0; i < 20; ++i) [[unroll]] [[pipeline = 2]] {
+          sum += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @StructMemberModifiedInForLoop{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V1:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = hw.struct_create (%[[V0]], %[[V1]]) : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V3:[0-9]+]] = hw.constant 0 : i5
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hw.constant 20 : i5
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hw.constant 1 : i5
+    // CHECK-NEXT: %[[V6:[0-9]+]] = scf.for unsigned %[[V6:[0-9]+]] = %[[V3]] to %[[V4]] step %[[V5]] iter_args(%[[V9:[0-9]+]] = %[[V2]]) -> (!hw.struct<x: ui32, y: ui32>) : i5 {
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.cast %[[V6]] : (i5) -> ui5
+    // CHECK-NEXT: %[[V8:[0-9]+]] = coredsl.cast %[[V7]] : ui5 to ui32
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.add %rs1, %[[V8]] : (ui5, ui32) -> ui33
+    // CHECK-NEXT: %[[V12:[0-9]+]] = coredsl.cast %[[V11]] : ui33 to ui32
+    // CHECK-NEXT: %[[V10:[0-9]+]] = coredsl.get @MEM[%[[V12]] : ui32] : ui8
+    // CHECK-NEXT: %[[V13:[0-9]+]] = hw.struct_extract %[[V9]]["x"] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hwarith.add %[[V13]], %[[V10]] : (ui32, ui8) -> ui33
+    // CHECK-NEXT: %[[V15:[0-9]+]] = coredsl.cast %[[V14]] : ui33 to ui32
+    // CHECK-NEXT: %[[V16:[0-9]+]] = hw.struct_inject %[[V9]]["x"], %[[V15]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: scf.yield %[[V16]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: }
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hw.struct_extract %[[V6]]["x"] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V8:[0-9]+]] = coredsl.cast %Imm6 : ui6 to ui32
+    // CHECK-NEXT: coredsl.set @MEM[%[[V8]] : ui32, 0:3] = %[[V7]] : ui32
+    StructMemberModifiedInForLoop {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        struct Vec2 sum;
+        for (unsigned<32> i = 0; i < 20; ++i) {
+          sum.x += MEM[rs1 + i];
+        }
+        MEM[Imm6:Imm6 + 3] = sum.x;
+      }
+    }
+    // A struct cannot be the induction variable of scf.for
+    // CHECK-LABEL: coredsl.instruction @NotViableStructIterator{{ }}
+    // CHECK-NOT: scf.for
+    // CHECK: %[[V5:[0-9]+]], %[[V6:[0-9]+]] = scf.while (%[[V5:[0-9]+]] = %[[V2:[0-9]+]], %[[V6:[0-9]+]] = %[[V4:[0-9]+]]) : (!hw.struct<x: ui32, y: ui32>, ui32) -> (!hw.struct<x: ui32, y: ui32>, ui32) {
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hw.struct_extract %[[V5]]["x"] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hwarith.constant 20 : ui5
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.icmp lt %[[V7]], %[[V8]] : ui32, ui5
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.cast %[[V10]] : (i1) -> ui1
+    // CHECK-NEXT: %[[V11:[0-9]+]] = coredsl.cast %[[V9]] : ui1 to i1
+    // CHECK-NEXT: scf.condition(%[[V11]]) %[[V5]], %[[V6]] : !hw.struct<x: ui32, y: ui32>, ui32
+    // CHECK-NEXT: } do {
+    // CHECK-NEXT: ^bb0(%[[V5:[0-9]+]]: !hw.struct<x: ui32, y: ui32>, %[[V6:[0-9]+]]: ui32):
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hw.struct_extract %[[V5]]["x"] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.add %rs1, %[[V8]] : (ui5, ui32) -> ui33
+    // CHECK-NEXT: %[[V10:[0-9]+]] = coredsl.cast %[[V9]] : ui33 to ui32
+    // CHECK-NEXT: %[[V7:[0-9]+]] = coredsl.get @MEM[%[[V10]] : ui32] : ui8
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.add %[[V6]], %[[V7]] : (ui32, ui8) -> ui33
+    // CHECK-NEXT: %[[V12:[0-9]+]] = coredsl.cast %[[V11]] : ui33 to ui32
+    // CHECK-NEXT: %[[V13:[0-9]+]] = hw.struct_extract %[[V5]]["x"] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V15:[0-9]+]] = hwarith.add %[[V13]], %[[V14]] : (ui32, ui1) -> ui33
+    // CHECK-NEXT: %[[V16:[0-9]+]] = coredsl.cast %[[V15]] : ui33 to ui32
+    // CHECK-NEXT: %[[V17:[0-9]+]] = hw.struct_inject %[[V5]]["x"], %[[V16]] : !hw.struct<x: ui32, y: ui32>
+    // CHECK-NEXT: scf.yield %[[V17]], %[[V12]] : !hw.struct<x: ui32, y: ui32>, ui32
+    // CHECK-NEXT: }
+    // CHECK-NOT: scf.for
+    NotViableStructIterator {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        struct Vec2 start;
+        unsigned<32> sum = 0;
+        for (struct Vec2 it = start; it.x < 20; ++it.x) {
+          sum += MEM[rs1 + it.x];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
+  }
+}

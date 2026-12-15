@@ -1,0 +1,21 @@
+// RUN: not %treenail %s 2>&1 | FileCheck %s
+
+// The frontend accepts ranges that exceed the accessed value.
+
+// CHECK: AssertionError: Bit range is wider than the accessed value
+
+InstructionSet Test {
+  architectural_state {
+    register unsigned<32> X[32];
+  }
+  instructions {
+    Instr {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        unsigned<8> x = 0;
+        unsigned<3> i = rs1[2:0];
+        X[1] = x[i + 8:i];
+      }
+    }
+  }
+}

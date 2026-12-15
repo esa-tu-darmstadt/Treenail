@@ -17,9 +17,6 @@ repositories {
 }
 
 dependencies {
-    // Use JUnit Jupiter for testing.
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.8.1'
-
     // App dependencies.
     implementation 'com.minres.coredsl:com.minres.coredsl'
     implementation 'commons-cli:commons-cli:1.6.0'
@@ -32,7 +29,20 @@ application {
     applicationDefaultJvmArgs = ['-ea']
 }
 
-tasks.named('test') {
-    // Use JUnit Platform for unit tests.
-    useJUnitPlatform()
+// The regression tests in test/ are lit tests: CoreDSL descriptions with the
+// expected MLIR as FileCheck directives. They need lit as well as FileCheck and
+// not from LLVM in the PATH. Select another lit with `-Plit=<command>` or the
+// environment variable LIT, and pass options to it with `-PlitArgs=<options>`.
+def litCommand = (findProperty('lit') ?: System.getenv('LIT') ?: 'lit').split(' ')
+def litArgs = (findProperty('litArgs') ?: '').split(' ').findAll { it }
+
+tasks.register('lit', Exec) {
+    group = 'verification'
+    description = 'Runs the lit regression tests.'
+    dependsOn 'installDist'
+    commandLine(litCommand + ['-v', "${rootDir}/test"] + litArgs)
+}
+
+tasks.named('check') {
+    dependsOn 'lit'
 }
