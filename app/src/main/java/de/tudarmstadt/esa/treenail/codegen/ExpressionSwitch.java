@@ -300,11 +300,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
   @Override
   public MLIRValue caseEntityReference(EntityReference reference) {
     var entity = reference.getTarget();
-    if (cc.hasValue(entity))
-      // It's a local variable, retrieve its last definition.
-      return cc.getValue(entity);
-
-    if (cc.isConstant(reference)) {
+    if (!cc.hasValue(entity) && cc.isConstant(reference)) {
       var declaredType = ac.getDeclaredType(entity);
       assert declaredType.isIntegerType()
           : "NYI: Struct / Array / Union / Enum constants";
@@ -313,7 +309,8 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       return cc.makeConst(cc.getConstantValue(reference, type), type);
     }
 
-    // Otherwise, emit a `coredsl.get`.
+    // Otherwise, retrieve the last definition of a local variable or emit a
+    // `coredsl.get`.
     return cc.getOrLoad(entity);
   }
 
@@ -322,28 +319,15 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     // An innocuous `[...]` expression has different lowerings depending on the
     // type of the expression that is indexed into, and the presence of an end
     // index (i.e. it's a range index).
-
-    var type = types.mapExpressionType(access);
-    var targetType = ac.getExpressionType(access.getTarget());
-    var result = cc.makeAnonymousValue(type);
-    var index = RangeAnalyzer.analyze(access.getIndex(), access.getEndIndex(),
-                                      targetType, cc, this);
-
-    // It's a bit-level access if we're indexing into a scalar.
-    if (targetType.isIntegerType()) {
-      emitBitExtract(result, doSwitch(access.getTarget()), index);
-      return result;
+    var result = cc.makeAnonymousValue(types.mapExpressionType(access));
+    if (isBitAccess(access)) {
+      var target = doSwitch(access.getTarget());
+      emitBitExtract(result, target, analyzeIndex(access));
+    } else {
+      // Otherwise, we are indexing into an arch state item and retrieve one or
+      // more elements.
+      emitElementGet(result, getIndexedEntity(access), analyzeIndex(access));
     }
-
-    // Otherwise, we indexing into an arch state item and retrieve one or more
-    // elements.
-    assert targetType.isAddressSpaceType() || targetType.isArrayType();
-    assert access.getTarget() instanceof EntityReference
-        : "NYI: Element access into a temporary object";
-    var entity = ((EntityReference)access.getTarget()).getTarget();
-    assert !cc.hasValue(entity) : "NYI: Element access into local arrays";
-
-    emitElementGet(result, entity, index);
     return result;
   }
 
