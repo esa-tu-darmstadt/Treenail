@@ -68,38 +68,59 @@ class RangeAnalyzer {
   // The dialect verifier limits the width of a runtime index to the number of
   // bits that are needed to address all valid positions of the access:
   // - clog2(number of elements) for registers and address spaces
-  // - clog2(value width - access width + 1) for bit accesses
+  // - clog2(number of indices for which all accessed bits are within the
+  //   value) for bit accesses
+  // minOffset and maxOffset are the offsets of the lowest and of the highest
+  // accessed bit relative to the index.
   // Returns 0 if there is only a single valid position, i.e. if the verifier
   // does not accept a runtime index at all.
-  private static int getIndexWidth(CoreDslType baseType,
-                                   BigInteger accessWidth) {
+  private static int getIndexWidth(CoreDslType baseType, BigInteger minOffset,
+                                   BigInteger maxOffset) {
     BigInteger numPositions;
-    if (baseType instanceof ArrayType)
+    if (baseType instanceof ArrayType) {
       numPositions = BigInteger.valueOf(((ArrayType)baseType).count);
-    else if (baseType instanceof AddressSpaceType)
+    } else if (baseType instanceof AddressSpaceType) {
       numPositions = ((AddressSpaceType)baseType).count;
-    else
+    } else {
+      // The valid indices are
+      //   max(0, -minOffset) ... (value width - 1 - maxOffset)
+      // As the index is unsigned, its width depends on the largest one.
+      var accessWidth = maxOffset.subtract(minOffset).add(BigInteger.ONE);
       numPositions = BigInteger.valueOf(baseType.getBitSize())
                          .subtract(accessWidth)
-                         .add(BigInteger.ONE);
-    assert numPositions.signum() > 0 : "Access exceeds the accessed value";
+                         .add(BigInteger.ONE)
+                         .subtract(minOffset.min(BigInteger.ZERO));
+      assert accessWidth.compareTo(BigInteger.valueOf(baseType.getBitSize())) <=
+          0 : "Bit range is wider than the accessed value";
+    }
     // bitLength() of n - 1 is clog2(n)
     return numPositions.subtract(BigInteger.ONE).bitLength();
   }
 
-  // Set the runtime index of the range to the given value. Longnail is more
-  // restrictive than the frontend: the index value must be a) unsigned and
-  // b) not wider than necessary.
-  private static void setBase(RangeResult res, MLIRValue value,
-                              CoreDslType baseType, BigInteger accessWidth,
-                              ConstructionContext cc) {
-    var indexWidth = getIndexWidth(baseType, accessWidth);
-    // Without a base, the range is relative to position zero, which is the
-    // only position that is in range if the index has no bits.
+  // Create the range of an access with a runtime index. `from` and `to` are
+  // the offsets of the ends of the range relative to the index, or null if a
+  // single element is accessed.
+  // Longnail is more restrictive than the frontend: the index value must be
+  // a) unsigned and b) not wider than necessary.
+  private static RangeResult makeRuntimeRange(MLIRValue index, BigInteger from,
+                                              BigInteger to,
+                                              CoreDslType baseType,
+                                              ConstructionContext cc) {
+    final boolean isRange = from != null;
+    var res = new RangeResult();
+    res.from = from;
+    res.to = to;
+
+    var indexWidth =
+        getIndexWidth(baseType, isRange ? from.min(to) : BigInteger.ZERO,
+                      isRange ? from.max(to) : BigInteger.ZERO);
     if (indexWidth > 0)
-      res.base = cc.makeCast(value, MLIRIntType.getType(indexWidth, false));
-    else if (res.from == null)
+      res.base = cc.makeCast(index, MLIRIntType.getType(indexWidth, false));
+    else if (!isRange)
+      // Position zero is the only one that is in range, which is what the
+      // offsets of a range refer to without an index.
       res.from = BigInteger.ZERO;
+    return res;
   }
 
   static RangeResult analyze(Expression fromExpr, Expression toExpr,
@@ -107,20 +128,20 @@ class RangeAnalyzer {
                              ExpressionSwitch exprSwitch) {
     assert fromExpr != null;
 
-    var res = new RangeResult();
-
     // Single element
     if (toExpr == null) {
       if (cc.isConstant(fromExpr)) {
+        var res = new RangeResult();
         res.from = cc.getConstantValue(fromExpr, null);
         return res;
       }
-      setBase(res, exprSwitch.doSwitch(fromExpr), baseType, BigInteger.ONE, cc);
-      return res;
+      return makeRuntimeRange(exprSwitch.doSwitch(fromExpr), null, null,
+                              baseType, cc);
     }
 
     // Constant range
     if (cc.isConstant(fromExpr) && cc.isConstant(toExpr)) {
+      var res = new RangeResult();
       res.from = cc.getConstantValue(fromExpr, null);
       res.to = cc.getConstantValue(toExpr, null);
       return res;
@@ -130,26 +151,18 @@ class RangeAnalyzer {
     var entity = getEntity(toExpr);
     if (entity != null) {
       var offset = getOffset(fromExpr, entity, cc);
-      if (offset != null) {
-        res.from = offset;
-        res.to = BigInteger.ZERO;
-        setBase(res, cc.getOrLoad(entity), baseType,
-                offset.abs().add(BigInteger.ONE), cc);
-        return res;
-      }
+      if (offset != null)
+        return makeRuntimeRange(cc.getOrLoad(entity), offset, BigInteger.ZERO,
+                                baseType, cc);
     }
 
     // [x : x ± const]
     entity = getEntity(fromExpr);
     if (entity != null) {
       var offset = getOffset(toExpr, entity, cc);
-      if (offset != null) {
-        res.from = BigInteger.ZERO;
-        res.to = offset;
-        setBase(res, cc.getOrLoad(entity), baseType,
-                offset.abs().add(BigInteger.ONE), cc);
-        return res;
-      }
+      if (offset != null)
+        return makeRuntimeRange(cc.getOrLoad(entity), BigInteger.ZERO, offset,
+                                baseType, cc);
     }
 
     assert false : ("NYI: more complicated range expressions, such as "

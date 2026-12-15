@@ -89,6 +89,18 @@ InstructionSet NestedLValues {
         X[1] = x;
       }
     }
+    // The index of a range that extends below it has to address more positions
+    // than the one of a range that extends above it
+    NegativeOffsetBitRange {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        unsigned<8> x = 0;
+        unsigned<3> i = rs1[2:0];
+        x[i - 4:i] = 3;
+        // A range of the whole value still needs its index
+        X[1] = x[i - 7:i];
+      }
+    }
     // TODO: when local arrays are implemented, test:
     // - Nested element accesses
     // - Element access then bit access

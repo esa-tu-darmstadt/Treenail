@@ -628,6 +628,13 @@ class AppTest {
         coredsl.set @X[1] = %5 : ui32
         coredsl.end
     """));
+    // NegativeOffsetBitRange: The index refers to the highest bit of the
+    // range, so it has to reach all bits of the value
+    assertTrue(mlirCode.contains("""
+        %4 = coredsl.cast %3 : ui2 to ui5
+        %5 = coredsl.bitset %1[%2 : ui3, -4:0] = %4 : (ui8, ui5) -> ui8
+        %6 = coredsl.bitextract %5[%2 : ui3, -7:0] : (ui8) -> ui8
+    """));
     // clang-format on
   }
 
