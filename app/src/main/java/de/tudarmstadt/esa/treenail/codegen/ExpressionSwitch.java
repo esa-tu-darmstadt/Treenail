@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.eclipse.emf.ecore.EObject;
@@ -92,13 +93,16 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
   // 3. tmp2[d] = res
   // 4. tmp1.c = tmp2
   // 5. a[b] = tmp1
-  // To achieve this, we first descend to the innermost access ("a[b]" in the
+  // To achieve this, we first descend to the root of the lvalue ("a[b]" in the
   // example). From there, we load the subsequent temporaries (Steps 1-2). As
   // the stores have to be emitted after loading all the temporaries, each
   // level pushes its corresponding store, and store() emits them in reverse
   // order (Steps 3-5).
   // Note that the output MLIR needs to create a new value for each store into
   // a temporary, due to being in SSA form.
+  //
+  // The constructor emits the code that evaluates the lvalue, and store() can
+  // only be called once.
   private class Lvalue {
     // The type and, if it was requested, the value of one level of the lvalue
     private record Level(MLIRType type, MLIRValue value) {}
@@ -131,9 +135,9 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       return castValue;
     }
 
-    // Evaluate one level of the lvalue after the levels it is nested in. The
-    // values of all but the outermost level are always needed, as the stores
-    // insert the new value into them.
+    // Evaluate the target of this level first, then the level itself. The
+    // value of a target is always needed, as the store of the level inserts
+    // the new value into it.
     private Level visit(Expression lvalue, boolean needsValue) {
       if (lvalue instanceof EntityReference reference)
         return visitEntity(reference.getTarget(), needsValue);
@@ -185,13 +189,8 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
                   result.type);
         return result;
       });
-      var type = types.mapExpressionType(access);
-      MLIRValue value = null;
-      if (needsValue) {
-        value = cc.makeAnonymousValue(type);
-        emitBitExtract(value, target, index);
-      }
-      return new Level(type, value);
+      return makeLevel(access, needsValue,
+                       value -> emitBitExtract(value, target, index));
     }
 
     // The elements of an architectural state item are read and written
@@ -205,11 +204,19 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
                   toStore, toStore.type);
         return toStore;
       });
+      return makeLevel(access, needsValue,
+                       value -> emitElementGet(value, entity, index));
+    }
+
+    // Create the level of an index access, whose value is only loaded by the
+    // given function if it is needed.
+    private Level makeLevel(IndexAccessExpression access, boolean needsValue,
+                            Consumer<MLIRValue> emitLoad) {
       var type = types.mapExpressionType(access);
       MLIRValue value = null;
       if (needsValue) {
         value = cc.makeAnonymousValue(type);
-        emitElementGet(value, entity, index);
+        emitLoad.accept(value);
       }
       return new Level(type, value);
     }
