@@ -59,7 +59,7 @@ class ISATypes {
       return MLIRIntType.mapType(type);
     if (type.isStructType())
       return mapStructType((CompositeType)type);
-    assert false : "NYI: Union, array, enum types";
+    assert false : "NYI: Union, array, enum types: " + type;
     return null;
   }
 }

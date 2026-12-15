@@ -3,7 +3,7 @@ package de.tudarmstadt.esa.treenail.codegen;
 import com.minres.coredsl.type.CoreDslType;
 import com.minres.coredsl.type.IntegerType;
 import java.math.BigInteger;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.Map;
 
 class MLIRIntType extends MLIRType {
@@ -11,9 +11,8 @@ class MLIRIntType extends MLIRType {
   final boolean isSigned;
 
   private static final Map<Integer, MLIRIntType> unsignedTypes =
-                                                     new LinkedHashMap<>(),
-                                                 signedTypes =
-                                                     new LinkedHashMap<>();
+                                                     new HashMap<>(),
+                                                 signedTypes = new HashMap<>();
 
   private MLIRIntType(int width, boolean isSigned) {
     assert width > 0;

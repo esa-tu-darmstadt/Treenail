@@ -10,7 +10,9 @@ class MLIRStructType extends MLIRType {
   private final Map<String, MLIRType> members;
   private final String mlirTypeString;
 
-  // The order of the given members determines their order in the struct
+  // The order of the given members determines their order in the struct.
+  // Types are compared by identity, so only ISATypes creates struct types: one
+  // per CoreDSL struct.
   MLIRStructType(Map<String, MLIRType> members) {
     this.members = Collections.unmodifiableMap(new LinkedHashMap<>(members));
     this.mlirTypeString =
@@ -21,7 +23,9 @@ class MLIRStructType extends MLIRType {
   }
 
   MLIRType getMemberType(String memberName) {
-    assert members.containsKey(memberName);
+    assert members.containsKey(memberName)
+        : "No member " +
+        memberName + " in " + this;
     return members.get(memberName);
   }
 

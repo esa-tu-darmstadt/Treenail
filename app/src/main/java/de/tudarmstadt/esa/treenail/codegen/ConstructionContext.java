@@ -184,7 +184,9 @@ class ConstructionContext {
 
   // Cast a signless value to the given hwarith type
   MLIRValue makeHWArithCast(MLIRValue value, MLIRIntType type) {
-    assert value.type instanceof MLIRSignlessIntType;
+    assert value.type instanceof MLIRSignlessIntType
+        : "Expected a signless value, but got " +
+          value.type;
     return emitHWArithCast(value, type);
   }
 

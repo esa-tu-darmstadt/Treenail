@@ -55,7 +55,9 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
   private NamedEntity getIndexedEntity(IndexAccessExpression access) {
     var target = access.getTarget();
     var targetType = ac.getExpressionType(target);
-    assert targetType.isAddressSpaceType() || targetType.isArrayType();
+    assert targetType.isAddressSpaceType() || targetType.isArrayType()
+        : "NYI: Index access into a value of type " +
+                                                  targetType;
     assert target instanceof EntityReference
         : "NYI: Element access into a temporary object";
     var entity = ((EntityReference)target).getTarget();
@@ -599,7 +601,8 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     var elseRetVal = elseCC.makeCast(elseResult, type);
     var retVal = emitConditionalWithSideEffects(cc, cast, thenCC, elseCC,
                                                 thenRetVal, elseRetVal);
-    assert retVal.type == type;
+    assert retVal.type == type : "Expected a result of type " + type +
+                                 ", but got " + retVal.type;
     return retVal;
   }
 

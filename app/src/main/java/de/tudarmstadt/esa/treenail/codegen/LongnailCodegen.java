@@ -293,7 +293,8 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     assert type.isAddressSpaceType() : "NYI: Single-element address 'spaces'";
     var asType = (AddressSpaceType)type;
     assert asType.elementType.isIntegerType()
-        : "CoreDSL does not support multi-dimensional address spaces";
+        : "NYI: Address spaces with non-integer elements: " +
+        asType.elementType;
 
     var width = asType.elementType.getBitSize();
     var numElements = asType.count;
