@@ -1852,6 +1852,21 @@ class AppTest {
   }
 
   @Test
+  void unaryOperatorsWork() throws IOException {
+    var mlirCode = generateMLIR("", """
+        signed<1> b = (signed<1>)imm[0];
+        X[1] = !imm;
+        X[2] = (unsigned<32>)(-b);
+        """);
+    // !x is set iff x is zero
+    assertTrue(mlirCode.contains(" = hwarith.icmp eq %"));
+    assertFalse(mlirCode.contains("hwarith.icmp ne"));
+    // hwarith.sub infers a wider result for single bit operands than CoreDSL
+    assertTrue(mlirCode.matches(
+        "(?s).* : \\(ui1, si1\\) -> si3\n +%\\d+ = coredsl.cast %\\d+ : si3 to si2\n.*"));
+  }
+
+  @Test
   void aliasesOfWholeRegistersKeepTheirQualifiers() throws IOException {
     var mlirCode = generateMLIR("""
         register unsigned<32> R;

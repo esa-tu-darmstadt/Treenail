@@ -458,7 +458,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
   }
 
   private static final Map<String, String> unaryOperatorMap = Map.ofEntries(
-      m("-", "hwarith.sub"), m("!", "hwarith.icmp ne"), m("~", "coredsl.xor"));
+      m("-", "hwarith.sub"), m("!", "hwarith.icmp eq"), m("~", "coredsl.xor"));
 
   public static MLIRValue emitIncrementOrDecrement(ConstructionContext cc,
                                                    MLIRValue value,
@@ -488,7 +488,17 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
         lhs = cc.makeHWConst(BigInteger.ONE.negate(), type.width);
         lhs = cc.makeHWArithCast(lhs, type);
       } else {
+        // -x is 0 - x and !x is 0 == x
         lhs = cc.makeConst(BigInteger.ZERO, MLIRIntType.getType(1, false));
+      }
+      if ("-".equals(opr)) {
+        // The width that hwarith.sub infers for its result may differ from
+        // the one of the frontend (for single bit operands)
+        var subType =
+            MLIRIntType.getSubResultType(lhs.getIntType(), oprnd.getIntType());
+        var difference =
+            emitBinaryOp(cc, unaryOperatorMap.get(opr), subType, lhs, oprnd);
+        return cc.makeCast(difference, type);
       }
       return emitBinaryOp(cc, unaryOperatorMap.get(opr), type, lhs, oprnd);
     }
