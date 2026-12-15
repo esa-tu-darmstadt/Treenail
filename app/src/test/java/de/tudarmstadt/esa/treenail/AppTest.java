@@ -1984,6 +1984,10 @@ class AppTest {
                    "while (X[1] != 0) X[1] = 0;");
     assertRejected("NYI: Operator '=='", structs, "X[1] = RS == RT;");
     assertRejected("NYI: Operator '+='", structs, "RS += RT;");
+    // Close the architectural state to declare a function
+    assertRejected("NYI: Return statement inside of IfStatement",
+                   "} functions { unsigned<32> f(unsigned<32> x) { if (x == 0) return 1; return x; }",
+                   "X[1] = f(X[2]);");
     assertRejected("Bit range is wider than the accessed value", "", """
         unsigned<8> x = 0;
         unsigned<3> i = rs1[2:0];
@@ -1991,4 +1995,4 @@ class AppTest {
         """);
         // clang-format on
   }
-  }
+}

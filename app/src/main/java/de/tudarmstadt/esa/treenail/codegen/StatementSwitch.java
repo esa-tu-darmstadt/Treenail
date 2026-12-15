@@ -109,17 +109,23 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
   @Override
   public Object caseReturnStatement(ReturnStatement retStmt) {
+    // The regions of structured control flow cannot be left early, so the
+    // return has to be in the body of the function itself
+    EObject funcDef = retStmt.eContainer();
+    while (funcDef != null && !(funcDef instanceof FunctionDefinition)) {
+      assert funcDef instanceof CompoundStatement
+          : "NYI: Return statement inside of " +
+            funcDef.eClass().getName();
+      funcDef = funcDef.eContainer();
+    }
+    assert funcDef != null : "Return statement outside of function?";
+
     var expr = retStmt.getValue();
     if (expr == null) {
       cc.emitLn("return");
       cc.setTerminatorWasEmitted();
       return this;
     }
-
-    EObject funcDef = retStmt.eContainer();
-    while (funcDef != null && !(funcDef instanceof FunctionDefinition))
-      funcDef = funcDef.eContainer();
-    assert funcDef != null : "Return statement outside of function?";
 
     var sig = ac.getFunctionSignature((FunctionDefinition)funcDef);
     var retTy = types.mapType(sig.getReturnType());
