@@ -22,9 +22,16 @@ class AppTest {
     var fileName = getClass().getResource("test1.core_desc").getPath();
     var content = appInst.parse(fileName);
     assertNotNull(content, "app should be able to parse a simple CoreDSL file");
-    assertTrue(
-        appInst.generateMLIR(content).startsWith("coredsl.isax \"Test1\""),
-        "app should be able to generate MLIR");
+    var mlirCode = appInst.generateMLIR(content);
+    assertTrue(mlirCode.startsWith("coredsl.isax \"Test1\""),
+               "app should be able to generate MLIR");
+    // A condition that is wider than one bit is compared to zero, as
+    // coredsl.cast only converts single bit values to i1
+    assertTrue(mlirCode.contains("""
+          %4 = hwarith.constant 0 : ui5
+          %5 = hwarith.icmp ne %Iuimm5, %4 : ui5, ui5
+    """));
+    assertFalse(mlirCode.contains(": ui5 to i1"));
   }
 
   @Test

@@ -147,7 +147,19 @@ class ConstructionContext {
     return result;
   }
 
+  // Convert an integer value to the i1 that is expected as condition, which
+  // is set iff the value is not zero.
   MLIRValue makeI1Cast(MLIRValue value) {
+    var type = value.getIntType();
+    // coredsl.cast only accepts single bit values as source of a signless
+    // cast, wider values have to be compared to zero
+    if (type.width > 1) {
+      var zero = makeConst(BigInteger.ZERO, type);
+      var result = makeAnonymousValue(MLIRSignlessIntType.getType(1));
+      emitLn("%s = hwarith.icmp ne %s, %s : %s, %s", result, value, zero,
+             value.type, zero.type);
+      return result;
+    }
     var result = makeAnonymousValue(MLIRSignlessIntType.getType(1));
     emitLn("%s = coredsl.cast %s : %s to %s", result, value, value.type,
            result.type);
