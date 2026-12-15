@@ -177,9 +177,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
         return isBitAccess(access) ? visitBitAccess(access)
                                    : visitElementAccess(access);
 
-      assert false
-          : "NYI: Lvalue other than entity, index or member access: " +
-            lvalue.getClass();
+      assert false : "NYI: Lvalue of type " + lvalue.eClass().getName();
       return null;
     }
 
@@ -638,8 +636,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     var elseRetVal = elseCC.makeCast(elseResult, type);
     var retVal = emitConditionalWithSideEffects(cc, cast, thenCC, elseCC,
                                                 thenRetVal, elseRetVal);
-    assert retVal.type == type : "Expected a result of type " + type +
-                                 ", but got " + retVal.type;
+    assert retVal.type == type : "Expected " + type + ", got " + retVal.type;
     return retVal;
   }
 
