@@ -30,7 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -280,16 +279,12 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     // counters from lastCC in order to not have conflicting SSA values
     // while still using the value assignments from before the switch
     // Otherwise, the value changes from one case would carry over to the next
-    final var values = cc.getValues();
     for (var section : sections) {
       var lastStatement = section.getBody().getLast();
       assert lastStatement instanceof BreakStatement
           : "NYI: Fallthrough in switch statement";
       var endBreak = (BreakStatement)lastStatement;
-      var valueCounter = lastCC.getValueCounter();
-      var sectionCC = new ConstructionContext(
-          types, new LinkedHashMap<>(values), new AtomicInteger(valueCounter),
-          ac, new StringBuilder());
+      var sectionCC = cc.createDerivedCC(lastCC.getValueCounter());
       for (var stmt : section.getBody()) {
         new StatementSwitch(sectionCC, endBreak).doSwitch(stmt);
       }

@@ -1,7 +1,6 @@
 package de.tudarmstadt.esa.treenail.codegen;
 
 import static de.tudarmstadt.esa.treenail.codegen.LongnailCodegen.N_SPACES;
-import static de.tudarmstadt.esa.treenail.codegen.MLIRIntType.getType;
 import static java.util.stream.Collectors.joining;
 
 import com.google.common.collect.Streams;
@@ -294,20 +293,23 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
         type = MLIRIntType.getSubResultType(lhsTy, rhsTy);
         break;
       case "*":
-        type =
-            getType(lhsTy.width + rhsTy.width, lhsTy.isSigned | rhsTy.isSigned);
+        type = MLIRIntType.getType(lhsTy.width + rhsTy.width,
+                                   lhsTy.isSigned | rhsTy.isSigned);
         break;
       case "/":
-        type = getType(lhsTy.width + (rhsTy.isSigned ? 1 : 0), lhsTy.isSigned);
+        type = MLIRIntType.getType(lhsTy.width + (rhsTy.isSigned ? 1 : 0),
+                                   lhsTy.isSigned);
         break;
       case "%":
         if (lhsTy.isSigned == rhsTy.isSigned)
-          type = getType(Math.min(lhsTy.width, rhsTy.width), lhsTy.isSigned);
+          type = MLIRIntType.getType(Math.min(lhsTy.width, rhsTy.width),
+                                     lhsTy.isSigned);
         else if (lhsTy.isSigned)
-          type = getType(Math.min(lhsTy.width, rhsTy.width + 1), true);
+          type =
+              MLIRIntType.getType(Math.min(lhsTy.width, rhsTy.width + 1), true);
         else
-          type = getType(Math.min(lhsTy.width, Math.max(1, rhsTy.width - 1)),
-                         false);
+          type = MLIRIntType.getType(
+              Math.min(lhsTy.width, Math.max(1, rhsTy.width - 1)), false);
         break;
       default:
         assert false : "NYI: Unhandled compound assignment operator: " + opr;
@@ -496,8 +498,9 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
                                                    MLIRValue value,
                                                    boolean decrement) {
     var valueType = value.getIntType();
-    var type = getType(valueType.width + 1, valueType.isSigned || decrement);
-    var one = cc.makeConst(BigInteger.ONE, getType(1, false));
+    var type = MLIRIntType.getType(valueType.width + 1,
+                                   valueType.isSigned || decrement);
+    var one = cc.makeConst(BigInteger.ONE, MLIRIntType.getType(1, false));
     return emitBinaryOp(cc, binaryOperatorMap.get(decrement ? "-" : "+"), type,
                         value, one);
   }
@@ -519,7 +522,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
         lhs = cc.makeHWConst(BigInteger.ONE.negate(), type.width);
         lhs = cc.makeHWConstCast(lhs, type);
       } else {
-        lhs = cc.makeConst(BigInteger.ZERO, getType(1, false));
+        lhs = cc.makeConst(BigInteger.ZERO, MLIRIntType.getType(1, false));
       }
       return emitBinaryOp(cc, unaryOperatorMap.get(opr), type, lhs, oprnd);
     }
@@ -554,8 +557,8 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     for (int i = 1; i < parts.size(); ++i) {
       var next = doSwitch(parts.get(i));
       var width = head.getIntType().width + next.getIntType().width;
-      head =
-          emitBinaryOp(cc, "coredsl.concat", getType(width, false), head, next);
+      head = emitBinaryOp(cc, "coredsl.concat",
+                          MLIRIntType.getType(width, false), head, next);
     }
 
     return head;

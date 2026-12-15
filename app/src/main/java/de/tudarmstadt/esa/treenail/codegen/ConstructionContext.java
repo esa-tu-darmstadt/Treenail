@@ -226,8 +226,14 @@ class ConstructionContext {
 
   // Create a ConstructionContext with a copy of the current value map
   ConstructionContext createDerivedCC() {
+    return createDerivedCC(getValueCounter());
+  }
+
+  // Like createDerivedCC(), but continue numbering the values at valueCounter,
+  // e.g. to not clash with the values of a sibling context
+  ConstructionContext createDerivedCC(int valueCounter) {
     return new ConstructionContext(types, new LinkedHashMap<>(values),
-                                   new AtomicInteger(getValueCounter()), ac,
+                                   new AtomicInteger(valueCounter), ac,
                                    new StringBuilder());
   }
 
