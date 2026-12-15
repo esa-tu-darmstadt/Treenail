@@ -2,62 +2,48 @@ package de.tudarmstadt.esa.treenail.codegen;
 
 import com.minres.coredsl.analysis.AnalysisContext;
 import com.minres.coredsl.coreDsl.CompositeTypeDeclaration;
-import com.minres.coredsl.coreDsl.EnumTypeDeclaration;
-import com.minres.coredsl.coreDsl.ISA;
-import com.minres.coredsl.coreDsl.StructTypeDeclaration;
 import com.minres.coredsl.coreDsl.TypeQualifier;
-import com.minres.coredsl.coreDsl.UnionTypeDeclaration;
 import com.minres.coredsl.type.CompositeType;
 import com.minres.coredsl.type.CoreDslType;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-// Maps the CoreDSL types of an ISA to their MLIR counterparts
+// Maps the CoreDSL types used by an ISA to their MLIR counterparts
 class ISATypes {
+  private final AnalysisContext ac;
+  // Struct types are created on first use, so that they can be declared in any
+  // order and in any (inherited) instruction set
   private final Map<CompositeTypeDeclaration, MLIRStructType> structTypes =
       new LinkedHashMap<>();
 
-  ISATypes(ISA isa, AnalysisContext ctx) {
-    for (var typeDecl : isa.getTypeDeclarations()) {
-      if (typeDecl instanceof StructTypeDeclaration structDecl) {
-        registerStructType(structDecl, ctx);
-      } else if (typeDecl instanceof UnionTypeDeclaration) {
-        assert false : "NYI: Unions";
-      } else if (typeDecl instanceof EnumTypeDeclaration) {
-        assert false : "NYI: Enums";
-      }
-    }
-  }
+  ISATypes(AnalysisContext ac) { this.ac = ac; }
 
-  private void registerStructType(StructTypeDeclaration structDecl,
-                                  AnalysisContext ctx) {
+  private MLIRStructType mapStructType(CompositeType type) {
+    var structType = structTypes.get(type.declaration);
+    if (structType != null)
+      return structType;
+
     var members = new LinkedHashMap<String, MLIRType>();
-    for (var member : structDecl.getMembers()) {
+    for (var member : type.declaration.getMembers()) {
       assert !member.getQualifiers().contains(TypeQualifier.VOLATILE)
           : "NYI: Volatile struct members";
-      for (var dtor : member.getDeclarators()) {
-        // Query the type per declarator, as it may differ from the specified
-        // type of the declaration (e.g. for array members)
-        members.put(dtor.getName(), mapType(ctx.getDeclaredType(dtor)));
-      }
+      // Query the type per declarator, as it may differ from the specified type
+      // of the declaration
+      for (var dtor : member.getDeclarators())
+        members.put(dtor.getName(), mapType(ac.getDeclaredType(dtor)));
     }
-    var previous = structTypes.put(structDecl, new MLIRStructType(members));
-    assert previous == null : "Redefinition of struct type";
-  }
-
-  MLIRStructType mapStructType(CoreDslType type) {
-    assert type.isStructType();
-    var structType = structTypes.get(((CompositeType)type).declaration);
-    assert structType != null : "Referencing unknown struct type";
+    // This must not use computeIfAbsent, as mapping the member types may add
+    // further struct types
+    structType = new MLIRStructType(members);
+    structTypes.put(type.declaration, structType);
     return structType;
   }
 
   MLIRType mapType(CoreDslType type) {
-    if (type.isIntegerType()) {
+    if (type.isIntegerType())
       return MLIRIntType.mapType(type);
-    } else if (type.isStructType()) {
-      return mapStructType(type);
-    }
+    if (type.isStructType())
+      return mapStructType((CompositeType)type);
     assert false : "NYI: Union, array, enum types";
     return null;
   }

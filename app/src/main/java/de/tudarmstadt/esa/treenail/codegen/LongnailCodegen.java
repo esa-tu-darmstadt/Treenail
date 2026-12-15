@@ -149,7 +149,7 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
   private String emitISA(ISA isa, AnalysisContext ctx) {
     var sb = new StringBuilder();
 
-    var types = new ISATypes(isa, ctx);
+    var types = new ISATypes(ctx);
     sb.append(format("coredsl.isax \"%s\" {\n", isa.getName()));
     for (var stmt : isa.getArchStateBody()) {
       if (!(stmt instanceof DeclarationStatement)) {
@@ -273,7 +273,7 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
                     mappedElementType, attrStr);
     } else if (type.isStructType()) {
       assert init == null : "NYI: initializers for struct registers";
-      var structType = types.mapStructType(type);
+      var structType = types.mapType(type);
       return format("coredsl.register %s%s%s @%s : %s%s\n", protoStr, constStr,
                     volatileStr, name, structType, attrStr);
     }

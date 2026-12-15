@@ -1618,4 +1618,29 @@ class AppTest {
     """));
     // clang-format on
   }
+
+  @Test
+  void structTypesAreResolvedOnDemand() {
+    var appInst = App.getInstance();
+    var fileName = getClass().getResource("struct_types.core_desc").getPath();
+    var content = appInst.parse(fileName);
+    var mlirCode = appInst.generateMLIR(content);
+    assertNotNull(mlirCode);
+    // clang-format off
+    // A struct may use a struct that is declared after it
+    assertTrue(mlirCode.contains("""
+      coredsl.register local @BASE_REG : !hw.struct<n: si32, inner: !hw.struct<x: ui32, y: ui32>>
+    """));
+    // A struct may be declared in a parent instruction set
+    assertTrue(mlirCode.contains("""
+      coredsl.register local @DERIVED_REG : !hw.struct<x: ui32, y: ui32>
+    """));
+    assertTrue(mlirCode.contains("""
+        %0 = coredsl.get @BASE_REG : !hw.struct<n: si32, inner: !hw.struct<x: ui32, y: ui32>>
+        %1 = hw.struct_extract %0["inner"] : !hw.struct<n: si32, inner: !hw.struct<x: ui32, y: ui32>>
+        coredsl.set @DERIVED_REG = %1 : !hw.struct<x: ui32, y: ui32>
+        coredsl.end
+    """));
+    // clang-format on
+  }
 }
