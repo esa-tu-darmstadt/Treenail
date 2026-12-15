@@ -154,7 +154,6 @@ class StatementSwitch extends CoreDslSwitch<Object> {
               .collect(Collectors.toCollection(LinkedHashSet::new));
       updatedEntities.addAll(currUpdated);
     }
-    var ac = cc.getAnalysisContext();
     var returnTypes =
         updatedEntities.stream().map(cc.getTypes()::mapDeclaredType).toList();
     var returnTypesStr =

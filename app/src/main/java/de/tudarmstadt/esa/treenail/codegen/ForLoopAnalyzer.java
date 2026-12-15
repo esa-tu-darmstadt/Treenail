@@ -69,8 +69,6 @@ class ForLoopAnalyzer {
     MLIRValue currValue;
     ConstructionContext cc;
     RuntimeValue(MLIRValue beginValue, ConstructionContext cc) {
-      // Validate that this is an integer value
-      beginValue.getIntType();
       this.currValue = beginValue;
       this.cc = cc;
     }

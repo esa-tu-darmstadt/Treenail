@@ -6,8 +6,6 @@ import com.minres.coredsl.analysis.AnalysisContext;
 import com.minres.coredsl.analysis.CoreDslConstantExpressionEvaluator;
 import com.minres.coredsl.coreDsl.Expression;
 import com.minres.coredsl.coreDsl.NamedEntity;
-import com.minres.coredsl.type.ArrayType;
-import com.minres.coredsl.type.IntegerType;
 import com.minres.coredsl.util.TypedBigInteger;
 import java.math.BigInteger;
 import java.util.Collections;
@@ -69,14 +67,6 @@ class ConstructionContext {
         CoreDslConstantExpressionEvaluator.evaluate(ac, expr);
     assert constExprEvalRes.isValid();
     return ensureBigInteger(constExprEvalRes.getValue(), type);
-  }
-
-  IntegerType getElementType(NamedEntity ent) {
-    var type = ac.getDeclaredType(ent);
-    assert type.isArrayType();
-    var arrayType = (ArrayType)type;
-    assert arrayType.elementType.isIntegerType();
-    return (IntegerType)arrayType.elementType;
   }
 
   boolean hasValue(NamedEntity ent) { return values.containsKey(ent); }
