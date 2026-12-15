@@ -334,7 +334,9 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
 
     if (expr instanceof EntityReference) {
       var refName = ((EntityReference)expr).getTarget().getName();
-      return format("coredsl.alias @%s = @%s%s\n", name, refName, attrStr);
+      return format("coredsl.alias%s @%s = @%s%s\n",
+                    qualifierString(isConst, isVolatile), name, refName,
+                    attrStr);
     }
 
     assert expr instanceof IndexAccessExpression;
