@@ -722,7 +722,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
   @Override
   public Object defaultCase(EObject obj) {
-    cc.emitLn("// unhandled: %s", obj);
-    return this;
+    assert false : "NYI: Unsupported Statement class: " + obj.getClass();
+    return null;
   }
 }
