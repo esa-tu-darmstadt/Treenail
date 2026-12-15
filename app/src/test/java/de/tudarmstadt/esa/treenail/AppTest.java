@@ -1582,39 +1582,38 @@ class AppTest {
         %15 = coredsl.get @STRUCT_REG : !hw.struct<x: ui32, y: ui32>
         %16 = hw.struct_extract %15["x"] : !hw.struct<x: ui32, y: ui32>
         %17 = hwarith.sub %16, %14 : (ui32, ui1) -> si33
-        %18 = coredsl.get @STRUCT_REG : !hw.struct<x: ui32, y: ui32>
-        %19 = coredsl.cast %17 : si33 to ui32
-        %20 = hw.struct_inject %18["x"], %19 : !hw.struct<x: ui32, y: ui32>
-        coredsl.set @STRUCT_REG = %20 : !hw.struct<x: ui32, y: ui32>
-        %21 = hwarith.constant 7 : ui3
-        %22 = coredsl.get @NESTED_STRUCT_REG : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        %23 = hw.struct_extract %22["vec"] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        %24 = coredsl.cast %21 : ui3 to ui32
-        %25 = hw.struct_inject %23["x"], %24 : !hw.struct<x: ui32, y: ui32>
-        %26 = hw.struct_inject %22["vec"], %25 : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        coredsl.set @NESTED_STRUCT_REG = %26 : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        %27 = hwarith.constant 255 : ui8
-        %28 = coredsl.get @STRUCT_REG : !hw.struct<x: ui32, y: ui32>
-        %29 = hw.struct_extract %28["x"] : !hw.struct<x: ui32, y: ui32>
-        %30 = coredsl.bitset %29[7:0] = %27 : (ui32, ui8) -> ui32
-        %31 = hw.struct_inject %28["x"], %30 : !hw.struct<x: ui32, y: ui32>
-        coredsl.set @STRUCT_REG = %31 : !hw.struct<x: ui32, y: ui32>
-        %32 = coredsl.get @NESTED_STRUCT_REG : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        coredsl.set @STRUCT_REGS[2] = %32 : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        %33 = hwarith.constant 10 : ui4
-        %34 = coredsl.get @STRUCT_REGS[%rs1 : ui5] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        %35 = coredsl.cast %33 : ui4 to si32
-        %36 = hw.struct_inject %34["notNested"], %35 : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        coredsl.set @STRUCT_REGS[%rs1 : ui5] = %36 : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        %37 = coredsl.get @STRUCT_REGS[31] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        coredsl.set @NESTED_STRUCT_REG = %37 : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        %38 = coredsl.get @STRUCT_REGS[0] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        %39 = hw.struct_extract %38["vec"] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
-        %40 = hw.struct_extract %39["x"] : !hw.struct<x: ui32, y: ui32>
-        %41 = coredsl.get @STRUCT_REG : !hw.struct<x: ui32, y: ui32>
-        %42 = hw.struct_inject %41["y"], %40 : !hw.struct<x: ui32, y: ui32>
-        coredsl.set @STRUCT_REG = %42 : !hw.struct<x: ui32, y: ui32>
-        %43 = coredsl.get @STRUCT_REGS[%rs1 : ui5, 0:10] : ui1056
+        %18 = coredsl.cast %17 : si33 to ui32
+        %19 = hw.struct_inject %15["x"], %18 : !hw.struct<x: ui32, y: ui32>
+        coredsl.set @STRUCT_REG = %19 : !hw.struct<x: ui32, y: ui32>
+        %20 = hwarith.constant 7 : ui3
+        %21 = coredsl.get @NESTED_STRUCT_REG : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        %22 = hw.struct_extract %21["vec"] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        %23 = coredsl.cast %20 : ui3 to ui32
+        %24 = hw.struct_inject %22["x"], %23 : !hw.struct<x: ui32, y: ui32>
+        %25 = hw.struct_inject %21["vec"], %24 : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        coredsl.set @NESTED_STRUCT_REG = %25 : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        %26 = hwarith.constant 255 : ui8
+        %27 = coredsl.get @STRUCT_REG : !hw.struct<x: ui32, y: ui32>
+        %28 = hw.struct_extract %27["x"] : !hw.struct<x: ui32, y: ui32>
+        %29 = coredsl.bitset %28[7:0] = %26 : (ui32, ui8) -> ui32
+        %30 = hw.struct_inject %27["x"], %29 : !hw.struct<x: ui32, y: ui32>
+        coredsl.set @STRUCT_REG = %30 : !hw.struct<x: ui32, y: ui32>
+        %31 = coredsl.get @NESTED_STRUCT_REG : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        coredsl.set @STRUCT_REGS[2] = %31 : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        %32 = hwarith.constant 10 : ui4
+        %33 = coredsl.get @STRUCT_REGS[%rs1 : ui5] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        %34 = coredsl.cast %32 : ui4 to si32
+        %35 = hw.struct_inject %33["notNested"], %34 : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        coredsl.set @STRUCT_REGS[%rs1 : ui5] = %35 : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        %36 = coredsl.get @STRUCT_REGS[31] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        coredsl.set @NESTED_STRUCT_REG = %36 : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        %37 = coredsl.get @STRUCT_REGS[0] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        %38 = hw.struct_extract %37["vec"] : !hw.struct<notNested: si32, vec: !hw.struct<x: ui32, y: ui32>>
+        %39 = hw.struct_extract %38["x"] : !hw.struct<x: ui32, y: ui32>
+        %40 = coredsl.get @STRUCT_REG : !hw.struct<x: ui32, y: ui32>
+        %41 = hw.struct_inject %40["y"], %39 : !hw.struct<x: ui32, y: ui32>
+        coredsl.set @STRUCT_REG = %41 : !hw.struct<x: ui32, y: ui32>
+        %42 = coredsl.get @STRUCT_REGS[%rs1 : ui5, 0:10] : ui1056
     """));
     // clang-format on
   }
@@ -1639,6 +1638,47 @@ class AppTest {
         %0 = coredsl.get @BASE_REG : !hw.struct<n: si32, inner: !hw.struct<x: ui32, y: ui32>>
         %1 = hw.struct_extract %0["inner"] : !hw.struct<n: si32, inner: !hw.struct<x: ui32, y: ui32>>
         coredsl.set @DERIVED_REG = %1 : !hw.struct<x: ui32, y: ui32>
+        coredsl.end
+    """));
+    // clang-format on
+  }
+
+  @Test
+  void lvaluesAreEvaluatedOnce() {
+    var appInst = App.getInstance();
+    var fileName =
+        getClass().getResource("lvalue_side_effects.core_desc").getPath();
+    var content = appInst.parse(fileName);
+    var mlirCode = appInst.generateMLIR(content);
+    assertNotNull(mlirCode);
+    // clang-format off
+    // CompoundAssignment
+    assertTrue(mlirCode.contains("""
+        %0 = hwarith.constant 1 : ui1
+        %1 = hwarith.add %rs1, %0 : (ui5, ui1) -> ui6
+        %2 = coredsl.cast %1 : ui6 to ui5
+        %3 = coredsl.get @X[%rs1 : ui5] : ui32
+        %4 = hwarith.add %3, %imm : (ui32, ui12) -> ui33
+        %5 = coredsl.cast %4 : ui33 to ui32
+        coredsl.set @X[%rs1 : ui5] = %5 : ui32
+        %6 = coredsl.cast %2 : ui5 to ui32
+        coredsl.set @X[%rd : ui5] = %6 : ui32
+        coredsl.end
+    """));
+    // Increment
+    assertTrue(mlirCode.contains("""
+        %0 = hwarith.constant 1 : ui1
+        %1 = hwarith.add %rs1, %0 : (ui5, ui1) -> ui6
+        %2 = coredsl.cast %1 : ui6 to ui5
+        %3 = coredsl.get @VECS[%rs1 : ui5] : !hw.struct<x: ui32, y: ui32>
+        %4 = hw.struct_extract %3["y"] : !hw.struct<x: ui32, y: ui32>
+        %5 = hwarith.constant 1 : ui1
+        %6 = hwarith.add %4, %5 : (ui32, ui1) -> ui33
+        %7 = coredsl.cast %6 : ui33 to ui32
+        %8 = hw.struct_inject %3["y"], %7 : !hw.struct<x: ui32, y: ui32>
+        coredsl.set @VECS[%rs1 : ui5] = %8 : !hw.struct<x: ui32, y: ui32>
+        %9 = coredsl.cast %2 : ui5 to ui32
+        coredsl.set @X[%rd : ui5] = %9 : ui32
         coredsl.end
     """));
     // clang-format on

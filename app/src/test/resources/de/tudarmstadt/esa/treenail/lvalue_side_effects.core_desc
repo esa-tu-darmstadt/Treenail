@@ -1,0 +1,30 @@
+InstructionSet LvalueSideEffects {
+  architectural_state {
+    struct Vec {
+      unsigned<32> x, y;
+    }
+
+    register unsigned<32> X[32];
+    register struct Vec VECS[32];
+  }
+  instructions {
+    // The index of an lvalue that is both read and written must only be
+    // evaluated once
+    CompoundAssignment {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        unsigned<5> i = rs1;
+        X[i++] += imm;
+        X[rd] = i;
+      }
+    }
+    Increment {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b011 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        unsigned<5> i = rs1;
+        ++VECS[i++].y;
+        X[rd] = i;
+      }
+    }
+  }
+}
