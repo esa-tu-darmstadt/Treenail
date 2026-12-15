@@ -31,8 +31,11 @@ class ISATypes {
           : "NYI: Volatile struct members";
       // Query the type per declarator, as it may differ from the specified type
       // of the declaration
-      for (var dtor : member.getDeclarators())
-        members.put(dtor.getName(), mapDeclaredType(dtor));
+      for (var dtor : member.getDeclarators()) {
+        var previous = members.put(dtor.getName(), mapDeclaredType(dtor));
+        assert previous == null : "Duplicate member " + dtor.getName() +
+                                  " in struct " + type.declaration.getName();
+      }
     }
     // This must not use computeIfAbsent, as mapping the member types may add
     // further struct types
