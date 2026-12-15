@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.Map;
-import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.eclipse.emf.ecore.EObject;
@@ -103,51 +102,64 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
   // Note that the output MLIR needs to create a new value for each store into
   // a temporary, due to being in SSA form.
   //
+  // All indices of the lvalue ("b" and "d") are evaluated before the first
+  // load (Step 1), from left to right. Otherwise, the stores would revert a
+  // write to "a" that is a side effect of an index, e.g. of a function call.
+  //
   // The constructor emits the code that evaluates the lvalue, and store() can
   // only be called once.
   private class Lvalue {
-    // The type and, if it was requested, the value of one level of the lvalue
-    private record Level(MLIRType type, MLIRValue value) {}
+    // Emits the loads that one level of the lvalue needs and registers its
+    // store. Returns the value of the level if it is needed, otherwise null.
+    private interface Loader {
+      MLIRValue load(boolean needsValue);
+    }
+
+    // One level of the lvalue, whose indices have been evaluated
+    private record Level(MLIRType type, Loader loader) {}
 
     // Each store writes the given value to its level of the lvalue and returns
     // the value that the store of the enclosing level has to write.
     private final Deque<UnaryOperator<MLIRValue>> stores = new ArrayDeque<>();
-    private final Level outermost;
+    private final MLIRType type;
+    private final MLIRValue value;
 
     // If loadValue is not set, the current value of the lvalue is not loaded,
     // which avoids dead code for plain stores.
     Lvalue(Expression lvalue, boolean loadValue) {
-      outermost = visit(lvalue, loadValue);
+      var level = visit(lvalue);
+      type = level.type;
+      value = level.loader.load(loadValue);
     }
 
     // The value of the lvalue before the store
     MLIRValue getValue() {
-      assert outermost.value != null : "The value was not requested";
-      return outermost.value;
+      assert value != null : "The value was not requested";
+      return value;
     }
 
     // Write the value to the lvalue and return the value that was written,
     // i.e. the given value cast to the type of the lvalue.
     MLIRValue store(MLIRValue newValue) {
       assert !stores.isEmpty() : "The lvalue was already stored";
-      var castValue = cc.makeCast(newValue, outermost.type);
+      var castValue = cc.makeCast(newValue, type);
       var toStore = castValue;
       while (!stores.isEmpty())
         toStore = stores.pop().apply(toStore);
       return castValue;
     }
 
-    // Evaluate the target of this level first, then the level itself. The
-    // value of a target is always needed, as the store of the level inserts
-    // the new value into it.
-    private Level visit(Expression lvalue, boolean needsValue) {
+    // Evaluate the indices of the target of this level first, then the ones
+    // of the level itself. The loader of a level always needs the value of
+    // its target, as the store of the level inserts the new value into it.
+    private Level visit(Expression lvalue) {
       if (lvalue instanceof EntityReference reference)
-        return visitEntity(reference.getTarget(), needsValue);
+        return visitEntity(reference.getTarget());
       if (lvalue instanceof MemberAccessExpression memberAccess)
-        return visitMemberAccess(memberAccess, needsValue);
+        return visitMemberAccess(memberAccess);
       if (lvalue instanceof IndexAccessExpression access)
-        return isBitAccess(access) ? visitBitAccess(access, needsValue)
-                                   : visitElementAccess(access, needsValue);
+        return isBitAccess(access) ? visitBitAccess(access)
+                                   : visitElementAccess(access);
 
       assert false
           : "NYI: Lvalue other than entity, index or member access: " +
@@ -155,72 +167,71 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       return null;
     }
 
-    private Level visitEntity(NamedEntity entity, boolean needsValue) {
-      stores.push(toStore -> {
-        cc.setOrStore(entity, toStore);
-        return toStore;
+    private Level visitEntity(NamedEntity entity) {
+      return new Level(types.mapDeclaredType(entity), needsValue -> {
+        stores.push(toStore -> {
+          cc.setOrStore(entity, toStore);
+          return toStore;
+        });
+        return needsValue ? cc.getOrLoad(entity) : null;
       });
-      return new Level(types.mapDeclaredType(entity),
-                       needsValue ? cc.getOrLoad(entity) : null);
     }
 
-    private Level visitMemberAccess(MemberAccessExpression memberAccess,
-                                    boolean needsValue) {
+    private Level visitMemberAccess(MemberAccessExpression memberAccess) {
       var memberName = memberAccess.getDeclarator().getName();
-      var struct = visit(memberAccess.getTarget(), true).value;
-      stores.push(toStore -> {
-        var result = cc.makeAnonymousValue(struct.type);
-        cc.emitLn("%s = hw.struct_inject %s[\"%s\"], %s : %s", result, struct,
-                  memberName, toStore, struct.type);
-        return result;
+      var target = visit(memberAccess.getTarget());
+      return new Level(types.mapExpressionType(memberAccess), needsValue -> {
+        var struct = target.loader.load(true);
+        stores.push(toStore -> {
+          var result = cc.makeAnonymousValue(struct.type);
+          cc.emitLn("%s = hw.struct_inject %s[\"%s\"], %s : %s", result, struct,
+                    memberName, toStore, struct.type);
+          return result;
+        });
+        return needsValue ? cc.makeStructExtract(struct, memberName) : null;
       });
-      return new Level(types.mapExpressionType(memberAccess),
-                       needsValue ? cc.makeStructExtract(struct, memberName)
-                                  : null);
     }
 
-    private Level visitBitAccess(IndexAccessExpression access,
-                                 boolean needsValue) {
-      // Insert the bits into the old value, then write back the result
-      var target = visit(access.getTarget(), true).value;
+    private Level visitBitAccess(IndexAccessExpression access) {
+      var target = visit(access.getTarget());
       var index = analyzeIndex(access);
-      stores.push(toStore -> {
-        var result = cc.makeAnonymousValue(target.type);
-        cc.emitLn("%s = coredsl.bitset %s[%s] = %s : (%s, %s) -> %s", result,
-                  target, index, toStore, target.type, toStore.type,
-                  result.type);
+      var type = types.mapExpressionType(access);
+      return new Level(type, needsValue -> {
+        // Insert the bits into the old value, then write back the result
+        var oldValue = target.loader.load(true);
+        stores.push(toStore -> {
+          var result = cc.makeAnonymousValue(oldValue.type);
+          cc.emitLn("%s = coredsl.bitset %s[%s] = %s : (%s, %s) -> %s", result,
+                    oldValue, index, toStore, oldValue.type, toStore.type,
+                    result.type);
+          return result;
+        });
+        if (!needsValue)
+          return null;
+        var result = cc.makeAnonymousValue(type);
+        emitBitExtract(result, oldValue, index);
         return result;
       });
-      return makeLevel(access, needsValue,
-                       value -> emitBitExtract(value, target, index));
     }
 
     // The elements of an architectural state item are read and written
     // directly instead of through the value of the whole item.
-    private Level visitElementAccess(IndexAccessExpression access,
-                                     boolean needsValue) {
+    private Level visitElementAccess(IndexAccessExpression access) {
       var entity = getIndexedEntity(access);
       var index = analyzeIndex(access);
-      stores.push(toStore -> {
-        cc.emitLn("coredsl.set @%s[%s] = %s : %s", entity.getName(), index,
-                  toStore, toStore.type);
-        return toStore;
-      });
-      return makeLevel(access, needsValue,
-                       value -> emitElementGet(value, entity, index));
-    }
-
-    // Create the level of an index access, whose value is only loaded by the
-    // given function if it is needed.
-    private Level makeLevel(IndexAccessExpression access, boolean needsValue,
-                            Consumer<MLIRValue> emitLoad) {
       var type = types.mapExpressionType(access);
-      MLIRValue value = null;
-      if (needsValue) {
-        value = cc.makeAnonymousValue(type);
-        emitLoad.accept(value);
-      }
-      return new Level(type, value);
+      return new Level(type, needsValue -> {
+        stores.push(toStore -> {
+          cc.emitLn("coredsl.set @%s[%s] = %s : %s", entity.getName(), index,
+                    toStore, toStore.type);
+          return toStore;
+        });
+        if (!needsValue)
+          return null;
+        var result = cc.makeAnonymousValue(type);
+        emitElementGet(result, entity, index);
+        return result;
+      });
     }
   }
 

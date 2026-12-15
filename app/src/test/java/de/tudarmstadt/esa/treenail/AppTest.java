@@ -1825,6 +1825,33 @@ class AppTest {
   }
 
   @Test
+  void lvalueIndicesAreEvaluatedBeforeTheLvalueIsLoaded() throws IOException {
+    var mlirCode = generateMLIR("register unsigned<32> R;", """
+        unsigned<5> i = rs1;
+        R[(unsigned<5>)(R++)] = 1;
+        X[i++][i] = 1;
+        """);
+    // clang-format off
+    // The side effect of the index on R must not be reverted by the store
+    assertTrue(mlirCode.contains("""
+        coredsl.set @R = %4 : ui32
+        %5 = coredsl.cast %1 : ui32 to ui5
+        %6 = coredsl.get @R : ui32
+        %7 = coredsl.bitset %6[%5 : ui5] = %0 : (ui32, ui1) -> ui32
+        coredsl.set @R = %7 : ui32
+    """));
+    // The bit index is the incremented i, the element index the previous one
+    assertTrue(mlirCode.contains("""
+        %10 = hwarith.add %rs1, %9 : (ui5, ui1) -> ui6
+        %11 = coredsl.cast %10 : ui6 to ui5
+        %12 = coredsl.get @X[%rs1 : ui5] : ui32
+        %13 = coredsl.bitset %12[%11 : ui5] = %8 : (ui32, ui1) -> ui32
+        coredsl.set @X[%rs1 : ui5] = %13 : ui32
+    """));
+    // clang-format on
+  }
+
+  @Test
   void aliasesOfWholeRegistersKeepTheirQualifiers() throws IOException {
     var mlirCode = generateMLIR("""
         register unsigned<32> R;
