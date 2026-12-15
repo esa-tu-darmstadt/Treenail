@@ -224,16 +224,19 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
       var elementType = arType.elementType;
       assert !elementType.isArrayType() : "NYI : Multi-dimensional registers";
 
-      if (hasAttr(dtor.getAttributes(), "is_main_reg"))
-        protoStr = "core_x";
-
       mappedType = types.mapType(elementType);
+      if (hasAttr(dtor.getAttributes(), "is_main_reg")) {
+        assert mappedType instanceof MLIRIntType
+            : "The main register file must consist of integers";
+        protoStr = "core_x";
+      }
+
       dimStr = format("[%d]", arType.count);
       if (init != null) {
         assert init instanceof ListInitializer;
-        assert elementType.isIntegerType()
+        assert mappedType instanceof MLIRIntType
             : "NYI: Initializers for registers with non-integer elements";
-        var intElementType = MLIRIntType.mapType(elementType);
+        var intElementType = (MLIRIntType)mappedType;
         initStr = ((ListInitializer)init)
                       .getInitializers()
                       .stream()
@@ -248,19 +251,21 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
                       .collect(joining(", ", " = [", "]"));
       }
     } else {
-      assert type.isIntegerType() || type.isStructType()
-          : "NYI: Union / Enum registers";
       mappedType = types.mapType(type);
-      if (type.isIntegerType() && hasAttr(dtor.getAttributes(), "is_pc"))
+      if (hasAttr(dtor.getAttributes(), "is_pc")) {
+        assert mappedType instanceof MLIRIntType
+            : "The program counter must be an integer";
         protoStr = "core_pc";
+      }
       if (init != null) {
-        assert type.isIntegerType() : "NYI: Struct register initializers";
+        assert mappedType instanceof MLIRIntType
+            : "NYI: Struct register initializers";
         assert init instanceof ExpressionInitializer;
         var exprInit = (ExpressionInitializer)init;
         var cv = ctx.getExpressionValue(exprInit.getValue());
         assert cv.getStatus() == StatusCode.success
             : "Non-constant initializer";
-        initStr = " = " + ensureBigInteger(cv.value, MLIRIntType.mapType(type));
+        initStr = " = " + ensureBigInteger(cv.value, (MLIRIntType)mappedType);
       }
     }
 
