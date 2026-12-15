@@ -137,6 +137,16 @@ class ForLoopAnalyzer {
   static final Set<String> INCR_DECR = Set.of("++", "--");
   static final Set<String> COMP_ASSIGN = Set.of("+=", "-=");
 
+  // The value of an entity that is used as bound or step of a loop. ISA
+  // parameters are no architectural state that could be loaded, but constants.
+  private static ConstOrRuntimeValue getEntityValue(EntityReference reference,
+                                                    ConstructionContext cc) {
+    var entity = reference.getTarget();
+    if (!cc.hasValue(entity) && cc.isConstant(reference))
+      return new ConstValue(cc.getConstantValue(reference, null), cc);
+    return new RuntimeValue(cc.getOrLoad(entity), cc);
+  }
+
   static Initialization analyzeInitialization(ForLoop loop,
                                               ConstructionContext cc,
                                               AnalysisContext ac) {
@@ -160,8 +170,7 @@ class ForLoopAnalyzer {
       var exprInit = (ExpressionInitializer)init;
       res.variable = dtor;
       if (exprInit.getValue() instanceof EntityReference entityRef) {
-        var mlirValue = cc.getOrLoad(entityRef.getTarget());
-        res.value = new RuntimeValue(mlirValue, cc);
+        res.value = getEntityValue(entityRef, cc);
       } else if (exprInit.getValue() instanceof IntegerConstant konst) {
         var resVal = ensureBigInteger(konst.getValue(), null);
         res.value = new ConstValue(resVal, cc);
@@ -279,8 +288,7 @@ class ForLoopAnalyzer {
         if (AliasAnalysis.entityMayBeModifiedIn(stepEntity, loopBody)) {
           return null;
         }
-        var mlirValue = cc.getOrLoad(stepEntity);
-        res.step = new RuntimeValue(mlirValue, cc);
+        res.step = getEntityValue(rhs, cc);
         if ("-=".equals(opr)) {
           // TODO: this always makes it impossible to create an scf.for from
           // this, as if the value was unsigned before, it is now signed

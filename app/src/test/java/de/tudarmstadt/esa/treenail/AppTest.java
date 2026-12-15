@@ -1889,6 +1889,33 @@ class AppTest {
   }
 
   @Test
+  void isaParametersAreConstantLoopBounds() throws IOException {
+    var mlirCode = generateMLIR("""
+        unsigned int START = 32;
+        unsigned int STEP = 2;
+        """, """
+        unsigned<32> sum = 0;
+        for (unsigned<8> i = START; i < 40; i += STEP) sum += i;
+        X[1] = sum;
+        """);
+    // clang-format off
+    assertTrue(mlirCode.contains("""
+        %2 = hw.constant 32 : i6
+        %3 = hw.constant 40 : i6
+        %4 = hw.constant 2 : i6
+        %5 = scf.for unsigned %5 = %2 to %3 step %4 iter_args(%8 = %1) -> (ui32) : i6 {
+          %6 = hwarith.cast %5 : (i6) -> ui6
+          %7 = coredsl.cast %6 : ui6 to ui8
+          %9 = hwarith.add %8, %7 : (ui32, ui8) -> ui33
+          %10 = coredsl.cast %9 : ui33 to ui32
+          scf.yield %10 : ui32
+        }
+    """));
+          // clang-format on
+          assertFalse(mlirCode.contains("coredsl.get"));
+  }
+
+  @Test
   void aliasesOfWholeRegistersKeepTheirQualifiers() throws IOException {
     var mlirCode = generateMLIR("""
         register unsigned<32> R;
@@ -1932,4 +1959,4 @@ class AppTest {
         """);
         // clang-format on
   }
-}
+  }
