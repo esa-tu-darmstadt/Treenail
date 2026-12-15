@@ -5,9 +5,53 @@ package de.tudarmstadt.esa.treenail;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import org.junit.jupiter.api.Test;
 
 class AppTest {
+  // Generate the MLIR of an ISA that consists of the register file X, the
+  // given additional architectural state and one instruction with the given
+  // behavior and the encoding fields imm, rs1 and rd.
+  private static String generateMLIR(String state, String behavior)
+      throws IOException {
+    var file = Files.createTempFile("treenail", ".core_desc");
+    try {
+      // clang-format off
+      Files.writeString(file, """
+          InstructionSet Test {
+            architectural_state {
+              register unsigned<32> X[32];
+              %s
+            }
+            instructions {
+              Instr {
+                encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+                behavior: { %s }
+              }
+            }
+          }
+          """.formatted(state, behavior));
+      // clang-format on
+      var appInst = App.getInstance();
+      var content = appInst.parse(file.toString());
+      assertNotNull(content, "The frontend should accept the description");
+      return appInst.generateMLIR(content);
+    } finally {
+      Files.delete(file);
+    }
+  }
+
+  // The description is valid CoreDSL, but must be rejected with an assertion
+  // whose message contains the given one.
+  private static void assertRejected(String message, String state,
+                                     String behavior) {
+    var error =
+        assertThrows(AssertionError.class, () -> generateMLIR(state, behavior));
+    assertTrue(String.valueOf(error.getMessage()).contains(message),
+               "Unexpected message: " + error.getMessage());
+  }
+
   @Test
   void parserWorks() {
     var appInst = App.getInstance();
@@ -25,13 +69,6 @@ class AppTest {
     var mlirCode = appInst.generateMLIR(content);
     assertTrue(mlirCode.startsWith("coredsl.isax \"Test1\""),
                "app should be able to generate MLIR");
-    // A condition that is wider than one bit is compared to zero, as
-    // coredsl.cast only converts single bit values to i1
-    assertTrue(mlirCode.contains("""
-          %4 = hwarith.constant 0 : ui5
-          %5 = hwarith.icmp ne %Iuimm5, %4 : ui5, ui5
-    """));
-    assertFalse(mlirCode.contains(": ui5 to i1"));
   }
 
   @Test
@@ -1764,5 +1801,71 @@ class AppTest {
         coredsl.end
     """));
     // clang-format on
+  }
+
+  @Test
+  void wideConditionsAreComparedToZero() throws IOException {
+    // coredsl.cast only converts single bit values to i1
+    var mlirCode = generateMLIR("", """
+        signed<8> s = (signed<8>)imm;
+        unsigned<1> bit = imm[0];
+        if (imm) X[1] = 1;
+        X[2] = s ? 2 : 3;
+        for (unsigned<5> i = rs1; i; i >>= 1) X[3] = i;
+        if (bit) X[4] = 4;
+        X[5] = (imm || s) && bit;
+        """);
+    // clang-format off
+    assertTrue(mlirCode.contains("= hwarith.icmp ne %imm, %"));
+    assertTrue(mlirCode.matches("(?s).* = hwarith.icmp ne %\\d+, %\\d+ : si8, si8\n.*"));
+    assertTrue(mlirCode.matches("(?s).* = hwarith.icmp ne %\\d+, %\\d+ : ui5, ui5\n.*"));
+    assertTrue(mlirCode.matches("(?s).* = coredsl.cast %\\d+ : ui1 to i1\n.*"));
+    assertFalse(mlirCode.matches("(?s).*: [su]i([2-9]|\\d\\d+) to i1\n.*"));
+    // clang-format on
+  }
+
+  @Test
+  void aliasesOfWholeRegistersKeepTheirQualifiers() throws IOException {
+    var mlirCode = generateMLIR("""
+        register unsigned<32> R;
+        unsigned<32> &PLAIN = R;
+        const unsigned<32> &READ_ONLY = R;
+        """, "X[1] = READ_ONLY;");
+    assertTrue(mlirCode.contains("  coredsl.alias @PLAIN = @R\n"));
+    assertTrue(mlirCode.contains("  coredsl.alias const @READ_ONLY = @R\n"));
+  }
+
+  @Test
+  void unsupportedDescriptionsAreRejected() {
+    // clang-format off
+    final String structs = """
+        struct S { unsigned<8> a; signed<16> b; }
+        register struct S RS;
+        register struct S RT;
+        """;
+    assertRejected("Duplicate member a in struct D", """
+        struct D { unsigned<8> a; unsigned<8> a; }
+        register struct D RD;
+        """, "RD.a = 1;");
+    assertRejected("The main register file must consist of integers",
+                   "struct S { unsigned<8> a; } register struct S RS[4] [[is_main_reg]];",
+                   "RS[0].a = 1;");
+    assertRejected("The main register file must be a register array",
+                   "register unsigned<32> R [[is_main_reg]];", "R = 1;");
+    assertRejected("The program counter must be an integer",
+                   "struct S { unsigned<8> a; } register struct S RS [[is_pc]];",
+                   "RS.a = 1;");
+    assertRejected("The program counter must be a single register",
+                   "register unsigned<32> R[2] [[is_pc]];", "R[0] = 1;");
+    assertRejected("NYI: Unsupported Statement class", "",
+                   "while (X[1] != 0) X[1] = 0;");
+    assertRejected("NYI: Operator '=='", structs, "X[1] = RS == RT;");
+    assertRejected("NYI: Operator '+='", structs, "RS += RT;");
+    assertRejected("Bit range is wider than the accessed value", "", """
+        unsigned<8> x = 0;
+        unsigned<3> i = rs1[2:0];
+        X[1] = x[i + 8:i];
+        """);
+        // clang-format on
   }
 }
