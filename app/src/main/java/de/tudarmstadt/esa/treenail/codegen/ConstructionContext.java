@@ -88,17 +88,20 @@ class ConstructionContext {
     if (type instanceof MLIRIntType intType)
       return makeConst(BigInteger.ZERO, intType);
 
-    assert type instanceof MLIRStructType : "No zero value for type " + type;
-    var structType = (MLIRStructType)type;
-    var members = structType.getMembers()
-                      .values()
-                      .stream()
-                      .map(this::makeZero)
-                      .map(Object::toString)
-                      .collect(joining(", "));
-    var res = makeAnonymousValue(type);
-    emitLn("%s = hw.struct_create (%s) : %s", res, members, type);
-    return res;
+    if (type instanceof MLIRStructType structType) {
+      var members = structType.getMembers()
+                        .values()
+                        .stream()
+                        .map(this::makeZero)
+                        .map(Object::toString)
+                        .collect(joining(", "));
+      var res = makeAnonymousValue(type);
+      emitLn("%s = hw.struct_create (%s) : %s", res, members, type);
+      return res;
+    }
+
+    assert false : "No zero value for type " + type;
+    return null;
   }
 
   MLIRValue makeStructExtract(MLIRValue structValue, String memberName) {

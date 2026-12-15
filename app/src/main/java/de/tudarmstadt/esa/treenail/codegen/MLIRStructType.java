@@ -10,16 +10,14 @@ class MLIRStructType extends MLIRType {
   private final Map<String, MLIRType> members;
   private final String mlirTypeString;
 
-  private static String createStructTypeString(Map<String, MLIRType> members) {
-    return members.entrySet()
-        .stream()
-        .map(member -> member.getKey() + ": " + member.getValue())
-        .collect(joining(", ", "!hw.struct<", ">"));
-  }
-
-  MLIRStructType(LinkedHashMap<String, MLIRType> members) {
+  // The order of the given members determines their order in the struct
+  MLIRStructType(Map<String, MLIRType> members) {
     this.members = Collections.unmodifiableMap(new LinkedHashMap<>(members));
-    this.mlirTypeString = createStructTypeString(this.members);
+    this.mlirTypeString =
+        members.entrySet()
+            .stream()
+            .map(member -> member.getKey() + ": " + member.getValue())
+            .collect(joining(", ", "!hw.struct<", ">"));
   }
 
   MLIRType getMemberType(String memberName) {

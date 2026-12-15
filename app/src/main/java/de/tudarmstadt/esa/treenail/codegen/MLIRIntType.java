@@ -27,7 +27,7 @@ class MLIRIntType extends MLIRType {
   }
 
   static MLIRIntType mapType(CoreDslType type) {
-    assert type.isIntegerType();
+    assert type.isIntegerType() : "Expected an integer type, but got " + type;
     var intType = (IntegerType)type;
     return getType(intType.getBitSize(), intType.isSigned());
   }
