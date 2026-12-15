@@ -73,7 +73,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
     for (var dtor : decl.getDeclarators()) {
       assert ac.getStorageClass(dtor) == StorageClass.local;
-      var type = types.mapType(ac.getDeclaredType(dtor));
+      var type = types.declaredType(dtor);
       var init = dtor.getInitializer();
       if (init == null) {
         // Spec: Unitialized variables have an undefined value. It simplifies IR
@@ -150,10 +150,8 @@ class StatementSwitch extends CoreDslSwitch<Object> {
       updatedEntities.addAll(currUpdated);
     }
     var ac = cc.getAnalysisContext();
-    var returnTypes = updatedEntities.stream()
-                          .map(ac::getDeclaredType)
-                          .map(cc.getTypes()::mapType)
-                          .toList();
+    var returnTypes =
+        updatedEntities.stream().map(cc.getTypes()::declaredType).toList();
     var returnTypesStr =
         returnTypes.stream().map(Object::toString).collect(joining(", "));
     // Emit branches to final BB
@@ -566,7 +564,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var iterArgs = new LinkedHashMap<NamedEntity, MLIRValue>();
     var results = new LinkedList<MLIRValue>();
     for (var v : iterArgVars) {
-      var type = types.mapType(ac.getDeclaredType(v));
+      var type = types.declaredType(v);
       iterArgTypes.add(type);
 
       forCC.setValue(v, forCC.makeAnonymousValue(type));
@@ -651,7 +649,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var afterArgs = new LinkedHashMap<NamedEntity, MLIRValue>();
     var results = new LinkedList<MLIRValue>();
     for (var v : loopCarriedVars) {
-      var type = types.mapType(ac.getDeclaredType(v));
+      var type = types.declaredType(v);
       argTypes.add(type);
 
       beforeCC.setValue(v, beforeCC.makeAnonymousValue(type));

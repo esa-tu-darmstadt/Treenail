@@ -181,7 +181,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     public Boolean caseEntityReference(EntityReference reference) {
       var entity = reference.getTarget();
       storeStack.push(new DirectNamedEntityStore(entity));
-      return result(types.mapType(ac.getDeclaredType(entity)),
+      return result(types.declaredType(entity),
                     needsValue ? cc.getOrLoad(entity) : null);
     }
 
@@ -190,7 +190,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       final boolean needsValue = this.needsValue;
       var target = access.getTarget();
       var targetType = ac.getExpressionType(target);
-      var accessType = types.mapType(ac.getExpressionType(access));
+      var accessType = types.expressionType(access);
       var index = RangeAnalyzer.analyze(access.getIndex(), access.getEndIndex(),
                                         targetType, cc, ExpressionSwitch.this);
       MLIRValue accessValue = null;
@@ -229,7 +229,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
       var memberName = memberAccess.getDeclarator().getName();
       var structVal = visit(memberAccess.getTarget(), true);
       storeStack.push(new StructMemberStore(structVal, memberName));
-      return result(types.mapType(ac.getExpressionType(memberAccess)),
+      return result(types.expressionType(memberAccess),
                     needsValue ? cc.makeStructExtract(structVal, memberName)
                                : null);
     }
@@ -353,7 +353,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
     // type of the expression that is indexed into, and the presence of an end
     // index (i.e. it's a range index).
 
-    var type = types.mapType(ac.getExpressionType(access));
+    var type = types.expressionType(access);
     var targetType = ac.getExpressionType(access.getTarget());
     var result = cc.makeAnonymousValue(type);
     var index = RangeAnalyzer.analyze(access.getIndex(), access.getEndIndex(),
@@ -627,7 +627,7 @@ class ExpressionSwitch extends CoreDslSwitch<MLIRValue> {
 
   @Override
   public MLIRValue caseConditionalExpression(ConditionalExpression expr) {
-    var type = types.mapType(ac.getExpressionType(expr));
+    var type = types.expressionType(expr);
 
     var cond = doSwitch(expr.getCondition());
     var cast = cc.makeI1Cast(cond);

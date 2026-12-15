@@ -2,6 +2,8 @@ package de.tudarmstadt.esa.treenail.codegen;
 
 import com.minres.coredsl.analysis.AnalysisContext;
 import com.minres.coredsl.coreDsl.CompositeTypeDeclaration;
+import com.minres.coredsl.coreDsl.Expression;
+import com.minres.coredsl.coreDsl.NamedEntity;
 import com.minres.coredsl.coreDsl.TypeQualifier;
 import com.minres.coredsl.type.CompositeType;
 import com.minres.coredsl.type.CoreDslType;
@@ -30,13 +32,21 @@ class ISATypes {
       // Query the type per declarator, as it may differ from the specified type
       // of the declaration
       for (var dtor : member.getDeclarators())
-        members.put(dtor.getName(), mapType(ac.getDeclaredType(dtor)));
+        members.put(dtor.getName(), declaredType(dtor));
     }
     // This must not use computeIfAbsent, as mapping the member types may add
     // further struct types
     structType = new MLIRStructType(members);
     structTypes.put(type.declaration, structType);
     return structType;
+  }
+
+  MLIRType declaredType(NamedEntity entity) {
+    return mapType(ac.getDeclaredType(entity));
+  }
+
+  MLIRType expressionType(Expression expr) {
+    return mapType(ac.getExpressionType(expr));
   }
 
   MLIRType mapType(CoreDslType type) {

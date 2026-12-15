@@ -177,7 +177,7 @@ class ConstructionContext {
   MLIRValue getOrLoad(NamedEntity entity) {
     var mlirValue = getValue(entity);
     if (mlirValue == null) {
-      var type = types.mapType(ac.getDeclaredType(entity));
+      var type = types.declaredType(entity);
       mlirValue = makeAnonymousValue(type);
       emitLn("%s = coredsl.get @%s : %s", mlirValue, entity.getName(), type);
     }
