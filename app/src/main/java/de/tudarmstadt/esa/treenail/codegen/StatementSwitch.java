@@ -3,7 +3,6 @@ package de.tudarmstadt.esa.treenail.codegen;
 import static de.tudarmstadt.esa.treenail.codegen.LongnailCodegen.N_SPACES;
 import static java.lang.String.format;
 import static java.util.stream.Collectors.joining;
-import static java.util.stream.Collectors.toSet;
 
 import com.google.common.collect.Streams;
 import com.minres.coredsl.analysis.AnalysisContext;
@@ -372,14 +371,11 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
     // Check if the entities are present in `cc`. If not, they're local
     // variables that cannot be live outside the branch.
-    var thenUpdated = thenCC.getUpdatedEntities()
-                          .stream()
-                          .filter(cc::hasValue)
-                          .collect(toSet());
-    var elseUpdated = elseCC.getUpdatedEntities()
-                          .stream()
-                          .filter(cc::hasValue)
-                          .collect(toSet());
+    // Keep the order of the updates, so that the output is deterministic
+    var thenUpdated =
+        thenCC.getUpdatedEntities().stream().filter(cc::hasValue).toList();
+    var elseUpdated =
+        elseCC.getUpdatedEntities().stream().filter(cc::hasValue).toList();
 
     if (thenUpdated.isEmpty() && elseUpdated.isEmpty()) {
       // In lieu of proper live analysis: no local entities were written in
