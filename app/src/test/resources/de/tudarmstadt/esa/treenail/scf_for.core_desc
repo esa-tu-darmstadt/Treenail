@@ -381,5 +381,17 @@ InstructionSet TestScfForLoop {
         MEM[Imm6:Imm6 + 3] = sum.x;
       }
     }
+    // A struct cannot be the induction variable of scf.for
+    NotViableStructIterator {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        struct Vec2 start;
+        unsigned<32> sum = 0;
+        for (struct Vec2 it = start; it.x < 20; ++it.x) {
+          sum += MEM[rs1 + it.x];
+        }
+        MEM[Imm6:Imm6 + 3] = sum;
+      }
+    }
   }
 }

@@ -1319,7 +1319,7 @@ class AppTest {
           scf.yield %31 : ui32
         }
     """));
-    // StructMemberModifiedInLoop
+    // StructMemberModifiedInForLoop
     assertTrue(mlirCode.contains("""
         %0 = hwarith.constant 0 : ui32
         %1 = hwarith.constant 0 : ui32
@@ -1342,6 +1342,34 @@ class AppTest {
         %7 = hw.struct_extract %6["x"] : !hw.struct<x: ui32, y: ui32>
         %8 = coredsl.cast %Imm6 : ui6 to ui32
         coredsl.set @MEM[%8 : ui32, 0:3] = %7 : ui32
+    """));
+
+    assertTrue(instrHasSCFFor(mlirCode, "StructMemberModifiedInForLoop"));
+    // A loop with a struct as iterator falls back to scf.while
+    assertFalse(instrHasSCFFor(mlirCode, "NotViableStructIterator"));
+    assertTrue(mlirCode.contains("""
+        %5, %6 = scf.while (%5 = %2, %6 = %4) : (!hw.struct<x: ui32, y: ui32>, ui32) -> (!hw.struct<x: ui32, y: ui32>, ui32) {
+          %7 = hw.struct_extract %5["x"] : !hw.struct<x: ui32, y: ui32>
+          %8 = hwarith.constant 20 : ui5
+          %10 = hwarith.icmp lt %7, %8 : ui32, ui5
+          %9 = hwarith.cast %10 : (i1) -> ui1
+          %11 = coredsl.cast %9 : ui1 to i1
+          scf.condition(%11) %5, %6 : !hw.struct<x: ui32, y: ui32>, ui32
+        } do {
+        ^bb0(%5: !hw.struct<x: ui32, y: ui32>, %6: ui32):
+          %8 = hw.struct_extract %5["x"] : !hw.struct<x: ui32, y: ui32>
+          %9 = hwarith.add %rs1, %8 : (ui5, ui32) -> ui33
+          %10 = coredsl.cast %9 : ui33 to ui32
+          %7 = coredsl.get @MEM[%10 : ui32] : ui8
+          %11 = hwarith.add %6, %7 : (ui32, ui8) -> ui33
+          %12 = coredsl.cast %11 : ui33 to ui32
+          %13 = hw.struct_extract %5["x"] : !hw.struct<x: ui32, y: ui32>
+          %14 = hwarith.constant 1 : ui1
+          %15 = hwarith.add %13, %14 : (ui32, ui1) -> ui33
+          %16 = coredsl.cast %15 : ui33 to ui32
+          %17 = hw.struct_inject %5["x"], %16 : !hw.struct<x: ui32, y: ui32>
+          scf.yield %17, %12 : !hw.struct<x: ui32, y: ui32>, ui32
+        }
     """));
 
     assertFalse(instrHasSCFFor(mlirCode, "RuntimeBoundedNotViableIteratorModified"));

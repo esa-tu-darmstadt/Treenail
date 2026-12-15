@@ -69,7 +69,8 @@ class ForLoopAnalyzer {
     MLIRValue currValue;
     ConstructionContext cc;
     RuntimeValue(MLIRValue beginValue, ConstructionContext cc) {
-      assert beginValue.type instanceof MLIRIntType;
+      // Validate that this is an integer value
+      beginValue.getIntType();
       this.currValue = beginValue;
       this.cc = cc;
     }
@@ -152,6 +153,9 @@ class ForLoopAnalyzer {
       if (dtors.size() != 1)
         return null;
       var dtor = dtors.get(0);
+      // scf.for needs an integer as induction variable
+      if (!ac.getDeclaredType(dtor).isIntegerType())
+        return null;
       var init = dtor.getInitializer();
       if (init == null)
         return null;
