@@ -1,10 +1,8 @@
 package de.tudarmstadt.esa.treenail.codegen;
 
 import static de.tudarmstadt.esa.treenail.codegen.LongnailCodegen.N_SPACES;
-import static de.tudarmstadt.esa.treenail.codegen.MLIRType.mapType;
 import static java.lang.String.format;
 import static java.util.stream.Collectors.joining;
-import static java.util.stream.Collectors.toSet;
 
 import com.google.common.collect.Streams;
 import com.minres.coredsl.analysis.AnalysisContext;
@@ -15,6 +13,7 @@ import com.minres.coredsl.coreDsl.CompoundStatement;
 import com.minres.coredsl.coreDsl.Declaration;
 import com.minres.coredsl.coreDsl.DeclarationStatement;
 import com.minres.coredsl.coreDsl.DefaultSection;
+import com.minres.coredsl.coreDsl.EmptyStatement;
 import com.minres.coredsl.coreDsl.ExpressionInitializer;
 import com.minres.coredsl.coreDsl.ExpressionStatement;
 import com.minres.coredsl.coreDsl.ForLoop;
@@ -31,7 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -41,6 +39,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
   private final AnalysisContext ac;
   private final ConstructionContext cc;
   private final ExpressionSwitch exprSwitch;
+  private final ISATypes types;
 
   // For detecting break statements that are in locations other than the end of
   // a SwitchSection, as they are currently unsupported
@@ -50,6 +49,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     this.ac = cc.getAnalysisContext();
     this.cc = cc;
     exprSwitch = new ExpressionSwitch(cc);
+    this.types = cc.getTypes();
   }
 
   StatementSwitch(ConstructionContext cc, BreakStatement breakStatement) {
@@ -72,22 +72,19 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
     for (var dtor : decl.getDeclarators()) {
       assert ac.getStorageClass(dtor) == StorageClass.local;
-      var type = ac.getDeclaredType(dtor);
-      assert type.isIntegerType() : "NYI: Local arrays";
+      var type = types.mapDeclaredType(dtor);
       var init = dtor.getInitializer();
       if (init == null) {
         // Spec: Unitialized variables have an undefined value. It simplifies IR
         // construction if we just assume them to be zero. Unnecessary const ops
         // will be canonicalized away later in MLIR.
-        var zero = cc.makeConst(BigInteger.ZERO, mapType(type));
-        cc.setValue(dtor, zero);
+        cc.setValue(dtor, cc.makeZero(type));
         continue;
       }
 
       assert init instanceof ExpressionInitializer : "NYI: List initializers";
       var value = exprSwitch.doSwitch(((ExpressionInitializer)init).getValue());
-      var castValue = cc.makeCast(value, mapType(type));
-      cc.setValue(dtor, castValue);
+      cc.setValue(dtor, cc.makeCast(value, type));
     }
 
     return this;
@@ -100,6 +97,11 @@ class StatementSwitch extends CoreDslSwitch<Object> {
   }
 
   @Override
+  public Object caseEmptyStatement(EmptyStatement emptyStmt) {
+    return this;
+  }
+
+  @Override
   public Object caseExpressionStatement(ExpressionStatement exprStmt) {
     exprSwitch.doSwitch(exprStmt.getExpression());
     return this;
@@ -107,6 +109,17 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
   @Override
   public Object caseReturnStatement(ReturnStatement retStmt) {
+    // The regions of structured control flow cannot be left early, so the
+    // return has to be in the body of the function itself
+    EObject funcDef = retStmt.eContainer();
+    while (funcDef != null && !(funcDef instanceof FunctionDefinition)) {
+      assert funcDef instanceof CompoundStatement
+          : "NYI: Return statement inside of " +
+            funcDef.eClass().getName();
+      funcDef = funcDef.eContainer();
+    }
+    assert funcDef != null : "Return statement outside of function?";
+
     var expr = retStmt.getValue();
     if (expr == null) {
       cc.emitLn("return");
@@ -114,13 +127,8 @@ class StatementSwitch extends CoreDslSwitch<Object> {
       return this;
     }
 
-    EObject funcDef = retStmt.eContainer();
-    while (funcDef != null && !(funcDef instanceof FunctionDefinition))
-      funcDef = funcDef.eContainer();
-    assert funcDef != null : "Return statement outside of function?";
-
     var sig = ac.getFunctionSignature((FunctionDefinition)funcDef);
-    var retTy = mapType(sig.getReturnType());
+    var retTy = types.mapType(sig.getReturnType());
     var retVal = cc.makeCast(exprSwitch.doSwitch(expr), retTy);
     cc.emitLn("return %s : %s", retVal, retTy);
     cc.setTerminatorWasEmitted();
@@ -151,11 +159,8 @@ class StatementSwitch extends CoreDslSwitch<Object> {
               .collect(Collectors.toCollection(LinkedHashSet::new));
       updatedEntities.addAll(currUpdated);
     }
-    var ac = cc.getAnalysisContext();
-    var returnTypes = updatedEntities.stream()
-                          .map(ac::getDeclaredType)
-                          .map(MLIRType::mapType)
-                          .toList();
+    var returnTypes =
+        updatedEntities.stream().map(cc.getTypes()::mapDeclaredType).toList();
     var returnTypesStr =
         returnTypes.stream().map(Object::toString).collect(joining(", "));
     // Emit branches to final BB
@@ -245,11 +250,12 @@ class StatementSwitch extends CoreDslSwitch<Object> {
       // For an empty switch statement, there is nothing to do
       return this;
     }
+    var condValIntType = condVal.getIntType();
     // The case values need to fit into a signed n bit integer, so if we have
     // an unsigned value, the max value of that type may be a case value,
     // which is not representable as n bit signed integer
-    final int condWidth =
-        condVal.type.isSigned ? condVal.type.width : condVal.type.width + 1;
+    final int condWidth = condValIntType.isSigned ? condValIntType.width
+                                                  : condValIntType.width + 1;
     // cf.switch wants signless values
     final var condValSignless = cc.makeSignlessCast(condVal, condWidth);
     var sectionCCs = new ArrayList<ConstructionContext>();
@@ -283,16 +289,12 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     // counters from lastCC in order to not have conflicting SSA values
     // while still using the value assignments from before the switch
     // Otherwise, the value changes from one case would carry over to the next
-    final var values = cc.getValues();
     for (var section : sections) {
       var lastStatement = section.getBody().getLast();
       assert lastStatement instanceof BreakStatement
           : "NYI: Fallthrough in switch statement";
       var endBreak = (BreakStatement)lastStatement;
-      var valueCounter = lastCC.getValueCounter();
-      var sectionCC = new ConstructionContext(new LinkedHashMap<>(values),
-                                              new AtomicInteger(valueCounter),
-                                              ac, new StringBuilder());
+      var sectionCC = cc.createDerivedCC(lastCC.getValueCounter());
       for (var stmt : section.getBody()) {
         new StatementSwitch(sectionCC, endBreak).doSwitch(stmt);
       }
@@ -316,7 +318,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     // do this in a uniform way
     cc.emitLn("%s = scf.execute_region -> (%s) {", returnValuesString,
               returnTypeString);
-    cc.emitLn("  cf.switch %s : i%d, [", condValSignless, condWidth);
+    cc.emitLn("  cf.switch %s : %s, [", condValSignless, condValSignless.type);
     // The default case must be the first in the list
     if (gotDefaultCase) {
       cc.emit("    default: %s", defaultBBName);
@@ -375,14 +377,11 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
     // Check if the entities are present in `cc`. If not, they're local
     // variables that cannot be live outside the branch.
-    var thenUpdated = thenCC.getUpdatedEntities()
-                          .stream()
-                          .filter(cc::hasValue)
-                          .collect(toSet());
-    var elseUpdated = elseCC.getUpdatedEntities()
-                          .stream()
-                          .filter(cc::hasValue)
-                          .collect(toSet());
+    // Keep the order of the updates, so that the output is deterministic
+    var thenUpdated =
+        thenCC.getUpdatedEntities().stream().filter(cc::hasValue).toList();
+    var elseUpdated =
+        elseCC.getUpdatedEntities().stream().filter(cc::hasValue).toList();
 
     if (thenUpdated.isEmpty() && elseUpdated.isEmpty()) {
       // In lieu of proper live analysis: no local entities were written in
@@ -517,7 +516,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var iterArgVars = getLoopCarriedVariables(loop);
     iterArgVars.remove(iterVar);
 
-    var expectedIterType = mapType(ac.getDeclaredType(iterVar));
+    var expectedIterType = MLIRIntType.mapType(ac.getDeclaredType(iterVar));
 
     // Find minimal common type for initAna.value, actionAna.step, condAna.bound
     var minTypeInit = initValue.getType();
@@ -527,12 +526,12 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var isActualSigned =
         minTypeInit.isSigned || minTypeStep.isSigned || minTypeBound.isSigned;
     var isUnsignedCmp = !isActualSigned;
-    Function<MLIRType, Integer> getBitWidth =
+    Function<MLIRIntType, Integer> getBitWidth =
         x -> x.width + (isActualSigned != x.isSigned ? 1 : 0);
     var minBitWidth = Math.max(getBitWidth.apply(minTypeInit),
                                Math.max(getBitWidth.apply(minTypeStep),
                                         getBitWidth.apply(minTypeBound)));
-    var actualIterType = MLIRType.getType(minBitWidth, isActualSigned);
+    var actualIterType = MLIRIntType.getType(minBitWidth, isActualSigned);
 
     // For now, only loops with constant bounds/trip counts are supported.
     var from = initValue.getAsMLIRValue(actualIterType);
@@ -546,18 +545,19 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var forCC = cc.createDerivedCC();
 
     // Make the iterator available as an ui/si value in the body.
-    var iterIndex = forCC.makeAnonymousValue(MLIRType.DUMMY);
+    var iterIndex = forCC.makeAnonymousValue(
+        MLIRSignlessIntType.getType(actualIterType.width));
     var iterMlirVal = iterIndex;
     if (mustNegateItVar) {
       var zeroConst = forCC.makeHWConst(BigInteger.ZERO, actualIterType.width);
-      var negatedIdx = forCC.makeAnonymousValue(MLIRType.DUMMY);
-      forCC.emitLn("%s = comb.sub %s, %s : i%d", negatedIdx, zeroConst,
-                   iterIndex, actualIterType.width);
+      var negatedIdx = forCC.makeAnonymousValue(iterIndex.type);
+      forCC.emitLn("%s = comb.sub %s, %s : %s", negatedIdx, zeroConst,
+                   iterIndex, iterIndex.type);
       iterMlirVal = negatedIdx;
     }
-    var iterRawVal = forCC.makeHWConstCast(
-        iterMlirVal, actualIterType.width,
-        MLIRType.getType(actualIterType.width, expectedIterType.isSigned));
+    var iterRawVal = forCC.makeHWArithCast(
+        iterMlirVal,
+        MLIRIntType.getType(actualIterType.width, expectedIterType.isSigned));
     iterMlirVal = forCC.makeCast(iterRawVal, expectedIterType);
     forCC.setValue(iterVar, iterMlirVal);
 
@@ -566,7 +566,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var iterArgs = new LinkedHashMap<NamedEntity, MLIRValue>();
     var results = new LinkedList<MLIRValue>();
     for (var v : iterArgVars) {
-      var type = mapType(ac.getDeclaredType(v));
+      var type = types.mapDeclaredType(v);
       iterArgTypes.add(type);
 
       forCC.setValue(v, forCC.makeAnonymousValue(type));
@@ -586,9 +586,9 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     // Handle simple case first: no `iter_args`/results.
     if (iterArgs.isEmpty()) {
       forCC.emitLn("scf.yield");
-      cc.emitLn("scf.for %s%s = %s to %s step %s : i%d {\n%s}%s",
+      cc.emitLn("scf.for %s%s = %s to %s step %s : %s {\n%s}%s",
                 isUnsignedCmp ? "unsigned " : "", iterIndex, from, to, step,
-                actualIterType.width,
+                iterIndex.type,
                 forCC.getStringBuilder().toString().indent(N_SPACES), attrDict);
       return true;
     }
@@ -613,9 +613,9 @@ class StatementSwitch extends CoreDslSwitch<Object> {
         results.stream().map(Object::toString).collect(joining(", "));
 
     cc.emitLn("%s = scf.for %s%s = %s to %s step %s iter_args(%s) -> (%s) : "
-                  + "i%d {\n%s}%s",
+                  + "%s {\n%s}%s",
               resultsStr, isUnsignedCmp ? "unsigned " : "", iterIndex, from, to,
-              step, iterArgsStr, iterArgTypesStr, actualIterType.width,
+              step, iterArgsStr, iterArgTypesStr, iterIndex.type,
               forCC.getStringBuilder().toString().indent(N_SPACES), attrDict);
 
     // Update the surrounding construction's value table.
@@ -651,7 +651,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var afterArgs = new LinkedHashMap<NamedEntity, MLIRValue>();
     var results = new LinkedList<MLIRValue>();
     for (var v : loopCarriedVars) {
-      var type = mapType(ac.getDeclaredType(v));
+      var type = types.mapDeclaredType(v);
       argTypes.add(type);
 
       beforeCC.setValue(v, beforeCC.makeAnonymousValue(type));
@@ -670,10 +670,15 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var condCast = beforeCC.makeI1Cast(cond);
     var beforeCondVals =
         loopCarriedVars.stream().map(beforeCC::getValue).toList();
-    beforeCC.emitLn(
-        "scf.condition(%s) %s : %s", condCast,
-        beforeCondVals.stream().map(Object::toString).collect(joining(", ")),
-        argTypesStr);
+    // The lists of values and types are omitted if nothing is loop-carried
+    final boolean hasLoopCarriedVars = !loopCarriedVars.isEmpty();
+    if (hasLoopCarriedVars)
+      beforeCC.emitLn(
+          "scf.condition(%s) %s : %s", condCast,
+          beforeCondVals.stream().map(Object::toString).collect(joining(", ")),
+          argTypesStr);
+    else
+      beforeCC.emitLn("scf.condition(%s)", condCast);
 
     var bodySwitch = new StatementSwitch(afterCC);
     bodySwitch.doSwitch(bodyStmt);
@@ -683,10 +688,13 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
     var afterYieldVals =
         loopCarriedVars.stream().map(afterCC::getValue).toList();
-    afterCC.emitLn(
-        "scf.yield %s : %s",
-        afterYieldVals.stream().map(Object::toString).collect(joining(", ")),
-        argTypesStr);
+    if (hasLoopCarriedVars)
+      afterCC.emitLn(
+          "scf.yield %s : %s",
+          afterYieldVals.stream().map(Object::toString).collect(joining(", ")),
+          argTypesStr);
+    else
+      afterCC.emitLn("scf.yield");
 
     var beforeArgsStr =
         loopCarriedVars.stream()
@@ -699,11 +707,16 @@ class StatementSwitch extends CoreDslSwitch<Object> {
     var resultsStr =
         results.stream().map(Object::toString).collect(joining(", "));
 
-    cc.emitLn("%s = scf.while (%s) : (%s) -> (%s) {\n%s} do {\n^bb0(%s):\n%s}",
-              resultsStr, beforeArgsStr, argTypesStr, argTypesStr,
-              beforeCC.getStringBuilder().toString().indent(N_SPACES),
-              afterArgsStr,
-              afterCC.getStringBuilder().toString().indent(N_SPACES));
+    var beforeRegion = beforeCC.getStringBuilder().toString().indent(N_SPACES);
+    var afterRegion = afterCC.getStringBuilder().toString().indent(N_SPACES);
+    if (hasLoopCarriedVars)
+      cc.emitLn(
+          "%s = scf.while (%s) : (%s) -> (%s) {\n%s} do {\n^bb0(%s):\n%s}",
+          resultsStr, beforeArgsStr, argTypesStr, argTypesStr, beforeRegion,
+          afterArgsStr, afterRegion);
+    else
+      cc.emitLn("scf.while : () -> () {\n%s} do {\n%s}", beforeRegion,
+                afterRegion);
 
     Streams.forEachPair(loopCarriedVars.stream(), results.stream(),
                         cc::setValue);
@@ -729,7 +742,7 @@ class StatementSwitch extends CoreDslSwitch<Object> {
 
   @Override
   public Object defaultCase(EObject obj) {
-    cc.emitLn("// unhandled: %s", obj);
-    return this;
+    assert false : "NYI: Unsupported Statement class: " + obj.getClass();
+    return null;
   }
 }

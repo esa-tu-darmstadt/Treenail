@@ -21,8 +21,8 @@ class ForLoopAnalyzer {
     abstract void negate();
     // Return whether the value may be negative
     abstract boolean mayBeNegative();
-    abstract MLIRType getType();
-    abstract MLIRValue getAsMLIRValue(MLIRType type);
+    abstract MLIRIntType getType();
+    abstract MLIRValue getAsMLIRValue(MLIRIntType type);
   };
 
   private static final class ConstValue extends ConstOrRuntimeValue {
@@ -55,12 +55,12 @@ class ForLoopAnalyzer {
     }
 
     @Override
-    MLIRType getType() {
-      return MLIRType.determineType(value);
+    MLIRIntType getType() {
+      return MLIRIntType.determineType(value);
     }
 
     @Override
-    MLIRValue getAsMLIRValue(MLIRType type) {
+    MLIRValue getAsMLIRValue(MLIRIntType type) {
       return cc.makeHWConst(value, type.width);
     }
   }
@@ -87,12 +87,14 @@ class ForLoopAnalyzer {
 
     @Override
     void negate() {
-      var zero = cc.makeConst(BigInteger.ZERO, MLIRType.getType(1, false));
-      int resWidth = currValue.type.isSigned ? currValue.type.width
-                                             : currValue.type.width + 1;
-      var resultType = MLIRType.getType(resWidth, true);
+      var zeroIntType = MLIRIntType.getType(1, false);
+      var zero = cc.makeConst(BigInteger.ZERO, zeroIntType);
+      var currValueIntType = currValue.getIntType();
+      int resWidth = currValueIntType.isSigned ? currValueIntType.width
+                                               : currValueIntType.width + 1;
+      var resultType = MLIRIntType.getType(resWidth, true);
       var intermediateResultType =
-          MLIRType.getSubResultType(zero.type, currValue.type);
+          MLIRIntType.getSubResultType(zeroIntType, currValueIntType);
       var intermediateRes = ExpressionSwitch.emitBinaryOp(
           cc, "hwarith.sub", intermediateResultType, zero, currValue);
       currValue = cc.makeCast(intermediateRes, resultType);
@@ -100,16 +102,16 @@ class ForLoopAnalyzer {
 
     @Override
     boolean mayBeNegative() {
-      return currValue.type.isSigned;
+      return getType().isSigned;
     }
 
     @Override
-    MLIRType getType() {
-      return currValue.type;
+    MLIRIntType getType() {
+      return currValue.getIntType();
     }
 
     @Override
-    MLIRValue getAsMLIRValue(MLIRType type) {
+    MLIRValue getAsMLIRValue(MLIRIntType type) {
       return cc.makeSignlessCast(currValue, type.width);
     }
   }
@@ -135,6 +137,16 @@ class ForLoopAnalyzer {
   static final Set<String> INCR_DECR = Set.of("++", "--");
   static final Set<String> COMP_ASSIGN = Set.of("+=", "-=");
 
+  // The value of an entity that is used as bound or step of a loop. ISA
+  // parameters are no architectural state that could be loaded, but constants.
+  private static ConstOrRuntimeValue getEntityValue(EntityReference reference,
+                                                    ConstructionContext cc) {
+    var entity = reference.getTarget();
+    if (!cc.hasValue(entity) && cc.isConstant(reference))
+      return new ConstValue(cc.getConstantValue(reference, null), cc);
+    return new RuntimeValue(cc.getOrLoad(entity), cc);
+  }
+
   static Initialization analyzeInitialization(ForLoop loop,
                                               ConstructionContext cc,
                                               AnalysisContext ac) {
@@ -149,14 +161,16 @@ class ForLoopAnalyzer {
       if (dtors.size() != 1)
         return null;
       var dtor = dtors.get(0);
+      // scf.for needs an integer as induction variable
+      if (!ac.getDeclaredType(dtor).isIntegerType())
+        return null;
       var init = dtor.getInitializer();
       if (init == null)
         return null;
       var exprInit = (ExpressionInitializer)init;
       res.variable = dtor;
       if (exprInit.getValue() instanceof EntityReference entityRef) {
-        var mlirValue = cc.getOrLoad(entityRef.getTarget());
-        res.value = new RuntimeValue(mlirValue, cc);
+        res.value = getEntityValue(entityRef, cc);
       } else if (exprInit.getValue() instanceof IntegerConstant konst) {
         var resVal = ensureBigInteger(konst.getValue(), null);
         res.value = new ConstValue(resVal, cc);
@@ -274,8 +288,7 @@ class ForLoopAnalyzer {
         if (AliasAnalysis.entityMayBeModifiedIn(stepEntity, loopBody)) {
           return null;
         }
-        var mlirValue = cc.getOrLoad(stepEntity);
-        res.step = new RuntimeValue(mlirValue, cc);
+        res.step = getEntityValue(rhs, cc);
         if ("-=".equals(opr)) {
           // TODO: this always makes it impossible to create an scf.for from
           // this, as if the value was unsigned before, it is now signed

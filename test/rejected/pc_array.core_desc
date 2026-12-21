@@ -1,0 +1,20 @@
+// RUN: not %treenail %s 2>&1 | FileCheck %s
+
+// is_pc is only valid for single registers.
+
+// CHECK: AssertionError: The program counter must be a single register
+
+InstructionSet Test {
+  architectural_state {
+    register unsigned<32> X[32];
+    register unsigned<32> R[2] [[is_pc]];
+  }
+  instructions {
+    Instr {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        R[0] = 1;
+      }
+    }
+  }
+}

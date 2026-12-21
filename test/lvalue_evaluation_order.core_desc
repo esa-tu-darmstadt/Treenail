@@ -1,0 +1,35 @@
+// RUN: %treenail %s | FileCheck %s
+
+// All indices of an lvalue are evaluated before the lvalue is loaded, from
+// left to right.
+
+InstructionSet Test {
+  architectural_state {
+    register unsigned<32> X[32];
+    register unsigned<32> R;
+  }
+  instructions {
+    // CHECK-LABEL: coredsl.instruction @Instr{{ }}
+    // The store must not revert the side effect of the index on R
+    // CHECK: %[[OLD:[0-9]+]] = coredsl.get @R : ui32
+    // CHECK: coredsl.set @R = %{{[0-9]+}} : ui32
+    // CHECK-NEXT: %[[IDX:[0-9]+]] = coredsl.cast %[[OLD]] : ui32 to ui5
+    // CHECK-NEXT: %[[NEW:[0-9]+]] = coredsl.get @R : ui32
+    // CHECK-NEXT: %[[RES:[0-9]+]] = coredsl.bitset %[[NEW]][%[[IDX]] : ui5] = %{{[0-9]+}} : (ui32, ui1) -> ui32
+    // CHECK-NEXT: coredsl.set @R = %[[RES]] : ui32
+    // The bit index is the incremented i, the element index the previous one
+    // CHECK: %[[INC:[0-9]+]] = hwarith.add %rs1, %{{[0-9]+}} : (ui5, ui1) -> ui6
+    // CHECK-NEXT: %[[BIT:[0-9]+]] = coredsl.cast %[[INC]] : ui6 to ui5
+    // CHECK-NEXT: %[[ELEM:[0-9]+]] = coredsl.get @X[%rs1 : ui5] : ui32
+    // CHECK-NEXT: %[[SET:[0-9]+]] = coredsl.bitset %[[ELEM]][%[[BIT]] : ui5] = %{{[0-9]+}} : (ui32, ui1) -> ui32
+    // CHECK-NEXT: coredsl.set @X[%rs1 : ui5] = %[[SET]] : ui32
+    Instr {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        unsigned<5> i = rs1;
+        R[(unsigned<5>)(R++)] = 1;
+        X[i++][i] = 1;
+      }
+    }
+  }
+}

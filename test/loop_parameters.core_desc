@@ -1,0 +1,27 @@
+// RUN: %treenail %s | FileCheck %s --implicit-check-not=coredsl.get
+
+// ISA parameters are constants, not architectural state that could be
+// loaded.
+
+InstructionSet Test {
+  architectural_state {
+    register unsigned<32> X[32];
+    unsigned int START = 32;
+    unsigned int STEP = 2;
+  }
+  instructions {
+    // CHECK-LABEL: coredsl.instruction @Instr{{ }}
+    // CHECK: %[[START:[0-9]+]] = hw.constant 32 : i6
+    // CHECK-NEXT: %[[END:[0-9]+]] = hw.constant 40 : i6
+    // CHECK-NEXT: %[[STEP:[0-9]+]] = hw.constant 2 : i6
+    // CHECK-NEXT: %{{[0-9]+}} = scf.for unsigned %{{[0-9]+}} = %[[START]] to %[[END]] step %[[STEP]] iter_args
+    Instr {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        unsigned<32> sum = 0;
+        for (unsigned<8> i = START; i < 40; i += STEP) sum += i;
+        X[1] = sum;
+      }
+    }
+  }
+}

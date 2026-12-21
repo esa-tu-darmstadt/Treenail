@@ -1,0 +1,405 @@
+// RUN: %treenail %s | FileCheck %s
+
+InstructionSet ShortCircuitEvaluation {
+    architectural_state {
+      unsigned int XLEN = 32;
+      unsigned int RFS = 32;
+
+      register unsigned<XLEN> X[RFS] [[is_main_reg]];
+
+      extern unsigned<8> MEM[1 << XLEN] [[is_main_mem]];
+    }
+
+  instructions {
+    // CHECK-LABEL: coredsl.instruction @LogicalAndTest{{ }}
+    // CHECK: %[[V6:[0-9]+]] = coredsl.cast %[[V4:[0-9]+]] : ui1 to i1
+    // CHECK-NEXT: %[[V7:[0-9]+]] = scf.if %[[V6]] -> (ui1) {
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.icmp lt %[[V2:[0-9]+]], %[[V7]] : ui32, ui4
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hwarith.cast %[[V9]] : (i1) -> ui1
+    // CHECK-NEXT: scf.yield %[[V8]] : ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: scf.yield %[[V7]] : ui1
+    // CHECK-NEXT: }
+    LogicalAndTest {
+        encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+        behavior: {
+          unsigned<32> x = MEM[Imm6];
+          if (x > 5 && x < 10) {
+            X[rd] = x;
+          } else {
+            X[rd] = 0;
+          }
+        }
+    }
+    // CHECK-LABEL: coredsl.instruction @LogicalOrTest{{ }}
+    // CHECK: %[[V6:[0-9]+]] = coredsl.cast %[[V4:[0-9]+]] : ui1 to i1
+    // CHECK-NEXT: %[[V7:[0-9]+]] = scf.if %[[V6]] -> (ui1) {
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: scf.yield %[[V7]] : ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.icmp gt %[[V2:[0-9]+]], %[[V7]] : ui32, ui4
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hwarith.cast %[[V9]] : (i1) -> ui1
+    // CHECK-NEXT: scf.yield %[[V8]] : ui1
+    // CHECK-NEXT: }
+    LogicalOrTest {
+        encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+        behavior: {
+          unsigned<32> x = MEM[Imm6];
+          if (x < 5 || x > 10) {
+            X[rd] = x;
+          } else {
+            X[rd] = 0;
+          }
+        }
+    }
+    // CHECK-LABEL: coredsl.instruction @ConvertToBoolTest{{ }}
+    // CHECK: %[[V3:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.icmp ne %[[V0:[0-9]+]], %[[V3]] : ui32, ui32
+    // CHECK-NEXT: %[[V5:[0-9]+]] = scf.if %[[V4]] -> (ui1) {
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: scf.yield %[[V5]] : ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V6:[0-9]+]] = hwarith.icmp ne %[[V2:[0-9]+]], %[[V5]] : ui32, ui32
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.cast %[[V6]] : (i1) -> ui1
+    // CHECK-NEXT: scf.yield %[[V7]] : ui1
+    // CHECK-NEXT: }
+    ConvertToBoolTest {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = X[2];
+        unsigned<32> y = MEM[0];
+        if (x || y) {
+          X[0] = 1;
+        } else {
+          X[0] = 2;
+        }
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @MultipleShortCircuitTest{{ }}
+    // CHECK: %[[V6:[0-9]+]] = coredsl.cast %[[V4:[0-9]+]] : ui1 to i1
+    // CHECK-NEXT: %[[V7:[0-9]+]] = scf.if %[[V6]] -> (ui1) {
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.icmp lt %[[V0:[0-9]+]], %[[V7]] : ui32, ui4
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hwarith.cast %[[V9]] : (i1) -> ui1
+    // CHECK-NEXT: scf.yield %[[V8]] : ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: scf.yield %[[V7]] : ui1
+    // CHECK-NEXT: }
+    // CHECK-NEXT: %[[V8:[0-9]+]] = coredsl.cast %[[V7]] : ui1 to i1
+    // CHECK-NEXT: %[[V9:[0-9]+]] = scf.if %[[V8]] -> (ui1) {
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: scf.yield %[[V9]] : ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.icmp gt %[[V2:[0-9]+]], %[[V9]] : ui32, ui4
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.cast %[[V11]] : (i1) -> ui1
+    // CHECK-NEXT: %[[V12:[0-9]+]] = coredsl.cast %[[V10]] : ui1 to i1
+    // CHECK-NEXT: %[[V13:[0-9]+]] = scf.if %[[V12]] -> (ui1) {
+    // CHECK-NEXT: %[[V13:[0-9]+]] = hwarith.constant 15 : ui4
+    // CHECK-NEXT: %[[V15:[0-9]+]] = hwarith.icmp lt %[[V2]], %[[V13]] : ui32, ui4
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hwarith.cast %[[V15]] : (i1) -> ui1
+    // CHECK-NEXT: scf.yield %[[V14]] : ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V13:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: scf.yield %[[V13]] : ui1
+    // CHECK-NEXT: }
+    // CHECK-NEXT: %[[V14:[0-9]+]] = coredsl.cast %[[V13]] : ui1 to i1
+    // CHECK-NEXT: %[[V15:[0-9]+]] = scf.if %[[V14]] -> (ui1) {
+    // CHECK-NEXT: %[[V15:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: scf.yield %[[V15]] : ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V15:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V17:[0-9]+]] = hwarith.icmp eq %[[V2]], %[[V15]] : ui32, ui1
+    // CHECK-NEXT: %[[V16:[0-9]+]] = hwarith.cast %[[V17]] : (i1) -> ui1
+    // CHECK-NEXT: scf.yield %[[V16]] : ui1
+    // CHECK-NEXT: }
+    // CHECK-NEXT: scf.yield %[[V15]] : ui1
+    // CHECK-NEXT: }
+    MultipleShortCircuitTest {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = X[2];
+        unsigned<32> y = MEM[0];
+        if ((x > 5 && x < 10) || ((y > 10 && y < 15) || y == 0)) {
+            X[0] = 1;
+        } else {
+            X[0] = 0;
+        }
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @LoopShortCircuitWithSideEffect{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V1:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V1]] : ui1 to ui32
+    // CHECK-NEXT: %[[V3:[0-9]+]] = scf.while (%[[V3:[0-9]+]] = %[[V2]]) : (ui32) -> (ui32) {
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V6:[0-9]+]] = hwarith.icmp lt %[[V3]], %[[V4]] : ui32, ui4
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.cast %[[V6]] : (i1) -> ui1
+    // CHECK-NEXT: %[[V7:[0-9]+]] = coredsl.cast %[[V5]] : ui1 to i1
+    // CHECK-NEXT: %[[V8:[0-9]+]] = scf.if %[[V7]] -> (ui1) {
+    // CHECK-NEXT: %[[V8:[0-9]+]] = coredsl.get @X[1] : ui32
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.add %[[V8]], %[[V9]] : (ui32, ui1) -> ui33
+    // CHECK-NEXT: %[[V11:[0-9]+]] = coredsl.cast %[[V10]] : ui33 to ui32
+    // CHECK-NEXT: coredsl.set @X[1] = %[[V11]] : ui32
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hwarith.icmp lt %[[V8]], %[[V12]] : ui32, ui4
+    // CHECK-NEXT: %[[V13:[0-9]+]] = hwarith.cast %[[V14]] : (i1) -> ui1
+    // CHECK-NEXT: scf.yield %[[V13]] : ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: scf.yield %[[V8]] : ui1
+    // CHECK-NEXT: }
+    // CHECK-NEXT: %[[V9:[0-9]+]] = coredsl.cast %[[V8]] : ui1 to i1
+    // CHECK-NEXT: scf.condition(%[[V9]]) %[[V3]] : ui32
+    // CHECK-NEXT: } do {
+    // CHECK-NEXT: ^bb0(%[[V3:[0-9]+]]: ui32):
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.constant 2 : ui2
+    // CHECK-NEXT: %[[V5:[0-9]+]] = coredsl.get @X[1] : ui32
+    // CHECK-NEXT: %[[V6:[0-9]+]] = hwarith.add %[[V5]], %[[V4]] : (ui32, ui2) -> ui33
+    // CHECK-NEXT: %[[V7:[0-9]+]] = coredsl.cast %[[V6]] : ui33 to ui32
+    // CHECK-NEXT: coredsl.set @X[1] = %[[V7]] : ui32
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.add %[[V3]], %[[V8]] : (ui32, ui1) -> ui33
+    // CHECK-NEXT: %[[V10:[0-9]+]] = coredsl.cast %[[V9]] : ui33 to ui32
+    // CHECK-NEXT: scf.yield %[[V10]] : ui32
+    // CHECK-NEXT: }
+    // CHECK-NEXT: coredsl.set @X[2] = %[[V3]] : ui32
+    LoopShortCircuitWithSideEffect {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> i;
+        for (i = 0; (i < 10 && X[1]++ < 10); ++i) {
+          X[1] += 2;
+        }
+        X[2] = i;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @LogicalAndLocalSideEffect{{ }}
+    // CHECK: %[[V0:[0-9]+]] = coredsl.get @MEM[%[[V1:[0-9]+]] : ui32] : ui8
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V0]] : ui8 to ui32
+    // CHECK-NEXT: %[[V3:[0-9]+]] = hwarith.constant 5 : ui3
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.icmp gt %[[V2]], %[[V3]] : ui32, ui3
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.cast %[[V5]] : (i1) -> ui1
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.cast %[[V4]] : ui1 to i1
+    // CHECK-NEXT: %[[V7:[0-9]+]], %[[V8:[0-9]+]] = scf.if %[[V6]] -> (ui32, ui1) {
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V8:[0-9]+]] = coredsl.cast %[[V7]] : ui4 to ui32
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.constant 0 : ui32
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.icmp ne %[[V8]], %[[V9]] : ui32, ui32
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.cast %[[V10]] : (i1) -> ui1
+    // CHECK-NEXT: scf.yield %[[V8]], %[[V11]] : ui32, ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: scf.yield %[[V2]], %[[V7]] : ui32, ui1
+    // CHECK-NEXT: }
+    // CHECK-NEXT: %[[V9:[0-9]+]] = coredsl.cast %[[V8]] : ui1 to i1
+    // CHECK-NEXT: scf.if %[[V9]] {
+    // CHECK-NEXT: coredsl.set @X[%rd : ui5] = %[[V7]] : ui32
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.add %rd, %[[V10]] : (ui5, ui1) -> ui6
+    // CHECK-NEXT: %[[V12:[0-9]+]] = coredsl.cast %[[V11]] : ui6 to ui5
+    // CHECK-NEXT: coredsl.set @X[%[[V12]] : ui5] = %[[V7]] : ui32
+    // CHECK-NEXT: }
+    // CHECK-NEXT: coredsl.set @X[0] = %[[V7]] : ui32
+    LogicalAndLocalSideEffect {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        if (x > 5 && (x = 10)) {
+          X[rd] = x;
+        } else {
+          X[rd + 1] = x;
+        }
+        X[0] = x;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @LogicalOrLocalSideEffect{{ }}
+    // CHECK: %[[V0:[0-9]+]] = coredsl.get @MEM[%[[V1:[0-9]+]] : ui32] : ui8
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V0]] : ui8 to ui32
+    // CHECK-NEXT: %[[V3:[0-9]+]] = hwarith.constant 5 : ui3
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.icmp gt %[[V2]], %[[V3]] : ui32, ui3
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.cast %[[V5]] : (i1) -> ui1
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.cast %[[V4]] : ui1 to i1
+    // CHECK-NEXT: %[[V7:[0-9]+]], %[[V8:[0-9]+]] = scf.if %[[V6]] -> (ui32, ui1) {
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: scf.yield %[[V2]], %[[V7]] : ui32, ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hwarith.add %[[V2]], %[[V7]] : (ui32, ui1) -> ui33
+    // CHECK-NEXT: %[[V9:[0-9]+]] = coredsl.cast %[[V8]] : ui33 to ui32
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hwarith.icmp lt %[[V2]], %[[V10]] : ui32, ui4
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.cast %[[V12]] : (i1) -> ui1
+    // CHECK-NEXT: scf.yield %[[V9]], %[[V11]] : ui32, ui1
+    // CHECK-NEXT: }
+    // CHECK-NEXT: %[[V9:[0-9]+]] = coredsl.cast %[[V8]] : ui1 to i1
+    // CHECK-NEXT: scf.if %[[V9]] {
+    // CHECK-NEXT: coredsl.set @X[%rd : ui5] = %[[V7]] : ui32
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.add %rd, %[[V10]] : (ui5, ui1) -> ui6
+    // CHECK-NEXT: %[[V12:[0-9]+]] = coredsl.cast %[[V11]] : ui6 to ui5
+    // CHECK-NEXT: coredsl.set @X[%[[V12]] : ui5] = %[[V7]] : ui32
+    // CHECK-NEXT: }
+    // CHECK-NEXT: coredsl.set @X[0] = %[[V7]] : ui32
+    LogicalOrLocalSideEffect {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        if (x > 5 || x++ < 10) {
+          X[rd] = x;
+        } else {
+          X[rd + 1] = x;
+        }
+        X[0] = x;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @MultipleModifiedLocalVars{{ }}
+    // CHECK: %[[V0:[0-9]+]] = coredsl.get @MEM[%[[V1:[0-9]+]] : ui32] : ui8
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V0]] : ui8 to ui32
+    // CHECK-NEXT: %[[V4:[0-9]+]] = coredsl.cast %rs1 : ui5 to ui32
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.get @MEM[%[[V4]] : ui32] : ui8
+    // CHECK-NEXT: %[[V5:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.icmp lt %[[V2]], %[[V5]] : ui32, ui4
+    // CHECK-NEXT: %[[V6:[0-9]+]] = hwarith.cast %[[V7]] : (i1) -> ui1
+    // CHECK-NEXT: %[[V8:[0-9]+]] = coredsl.cast %[[V6]] : ui1 to i1
+    // CHECK-NEXT: %[[V9:[0-9]+]], %[[V10:[0-9]+]], %[[V11:[0-9]+]] = scf.if %[[V8]] -> (ui32, ui8, ui1) {
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.add %[[V2]], %[[V9]] : (ui32, ui1) -> ui33
+    // CHECK-NEXT: %[[V11:[0-9]+]] = coredsl.cast %[[V10]] : ui33 to ui32
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V13:[0-9]+]] = hwarith.add %[[V3]], %[[V12]] : (ui8, ui1) -> ui9
+    // CHECK-NEXT: %[[V14:[0-9]+]] = coredsl.cast %[[V13]] : ui9 to ui8
+    // CHECK-NEXT: %[[V16:[0-9]+]] = hwarith.icmp lt %[[V2]], %[[V14]] : ui32, ui8
+    // CHECK-NEXT: %[[V15:[0-9]+]] = hwarith.cast %[[V16]] : (i1) -> ui1
+    // CHECK-NEXT: scf.yield %[[V11]], %[[V14]], %[[V15]] : ui32, ui8, ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V9:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: scf.yield %[[V2]], %[[V3]], %[[V9]] : ui32, ui8, ui1
+    // CHECK-NEXT: }
+    // CHECK-NEXT: %[[V12:[0-9]+]] = coredsl.cast %[[V11]] : ui1 to i1
+    // CHECK-NEXT: scf.if %[[V12]] {
+    // CHECK-NEXT: coredsl.set @X[0] = %[[V9]] : ui32
+    // CHECK-NEXT: %[[V13:[0-9]+]] = coredsl.cast %[[V10]] : ui8 to ui32
+    // CHECK-NEXT: coredsl.set @X[1] = %[[V13]] : ui32
+    // CHECK-NEXT: }
+    // CHECK-NEXT: coredsl.set @X[%rs1 : ui5] = %[[V9]] : ui32
+    // CHECK-NEXT: %[[V13:[0-9]+]] = coredsl.cast %[[V10]] : ui8 to ui32
+    // CHECK-NEXT: coredsl.set @X[%rd : ui5] = %[[V13]] : ui32
+    MultipleModifiedLocalVars {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        unsigned<8> y = MEM[rs1];
+        if (x < 10 && x++ < ++y) {
+          X[0] = x;
+          X[1] = y;
+        }
+        X[rs1] = x;
+        X[rd] = y;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @NestedLocalSideEffects{{ }}
+    // CHECK: %[[V0:[0-9]+]] = coredsl.get @MEM[3:0] : ui32
+    // CHECK-NEXT: %[[V1:[0-9]+]] = coredsl.get @MEM[0] : ui8
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.get @MEM[4:3] : ui16
+    // CHECK-NEXT: %[[V3:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.add %[[V0]], %[[V3]] : (ui32, ui1) -> ui33
+    // CHECK-NEXT: %[[V5:[0-9]+]] = coredsl.cast %[[V4]] : ui33 to ui32
+    // CHECK-NEXT: %[[V6:[0-9]+]] = hwarith.constant 25 : ui5
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hwarith.icmp lt %[[V0]], %[[V6]] : ui32, ui5
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.cast %[[V8]] : (i1) -> ui1
+    // CHECK-NEXT: %[[V9:[0-9]+]] = coredsl.cast %[[V7]] : ui1 to i1
+    // CHECK-NEXT: %[[V10:[0-9]+]], %[[V11:[0-9]+]], %[[V12:[0-9]+]], %[[V13:[0-9]+]] = scf.if %[[V9]] -> (ui32, ui16, ui8, ui1) {
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: scf.yield %[[V5]], %[[V2]], %[[V1]], %[[V10]] : ui32, ui16, ui8, ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.sub %[[V5]], %[[V10]] : (ui32, ui1) -> si33
+    // CHECK-NEXT: %[[V12:[0-9]+]] = coredsl.cast %[[V11]] : si33 to ui32
+    // CHECK-NEXT: %[[V14:[0-9]+]] = hwarith.icmp lt %[[V1]], %[[V5]] : ui8, ui32
+    // CHECK-NEXT: %[[V13:[0-9]+]] = hwarith.cast %[[V14]] : (i1) -> ui1
+    // CHECK-NEXT: %[[V15:[0-9]+]] = coredsl.cast %[[V13]] : ui1 to i1
+    // CHECK-NEXT: %[[V16:[0-9]+]], %[[V17:[0-9]+]], %[[V18:[0-9]+]] = scf.if %[[V15]] -> (ui16, ui8, ui1) {
+    // CHECK-NEXT: %[[V16:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V17:[0-9]+]] = hwarith.sub %[[V2]], %[[V16]] : (ui16, ui1) -> si17
+    // CHECK-NEXT: %[[V18:[0-9]+]] = coredsl.cast %[[V17]] : si17 to ui16
+    // CHECK-NEXT: %[[V19:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V20:[0-9]+]] = hwarith.add %[[V1]], %[[V19]] : (ui8, ui1) -> ui9
+    // CHECK-NEXT: %[[V21:[0-9]+]] = coredsl.cast %[[V20]] : ui9 to ui8
+    // CHECK-NEXT: %[[V23:[0-9]+]] = hwarith.icmp gt %[[V2]], %[[V21]] : ui16, ui8
+    // CHECK-NEXT: %[[V22:[0-9]+]] = hwarith.cast %[[V23]] : (i1) -> ui1
+    // CHECK-NEXT: scf.yield %[[V18]], %[[V21]], %[[V22]] : ui16, ui8, ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V16:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: scf.yield %[[V2]], %[[V1]], %[[V16]] : ui16, ui8, ui1
+    // CHECK-NEXT: }
+    // CHECK-NEXT: scf.yield %[[V12]], %[[V16]], %[[V17]], %[[V18]] : ui32, ui16, ui8, ui1
+    // CHECK-NEXT: }
+    // CHECK-NEXT: %[[V14:[0-9]+]] = coredsl.cast %[[V13]] : ui1 to i1
+    // CHECK-NEXT: scf.if %[[V14]] {
+    // CHECK-NEXT: %[[V15:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V16:[0-9]+]] = coredsl.cast %[[V15]] : ui1 to ui32
+    // CHECK-NEXT: coredsl.set @X[0] = %[[V16]] : ui32
+    // CHECK-NEXT: }
+    // CHECK-NEXT: %[[V15:[0-9]+]] = coredsl.cast %Imm6 : ui6 to ui5
+    // CHECK-NEXT: coredsl.set @X[%[[V15]] : ui5] = %[[V10]] : ui32
+    // CHECK-NEXT: coredsl.set @MEM[0] = %[[V12]] : ui8
+    // CHECK-NEXT: coredsl.set @MEM[1:0] = %[[V11]] : ui16
+    NestedLocalSideEffects {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[3:0];
+        unsigned<8> y = MEM[0];
+        unsigned<16> z = MEM[4:3];
+        if (x++ < 25 || (y < x-- && z-- > ++y)) {
+           X[0] = 1;
+        }
+        X[Imm6] = x;
+        MEM[0] = y;
+        MEM[1:0] = z;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @LocalSideEffectInLhs{{ }}
+    // CHECK: %[[V0:[0-9]+]] = coredsl.get @MEM[%[[V1:[0-9]+]] : ui32] : ui8
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V0]] : ui8 to ui32
+    // CHECK-NEXT: %[[V3:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V4:[0-9]+]] = hwarith.add %[[V2]], %[[V3]] : (ui32, ui1) -> ui33
+    // CHECK-NEXT: %[[V5:[0-9]+]] = coredsl.cast %[[V4]] : ui33 to ui32
+    // CHECK-NEXT: %[[V6:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V8:[0-9]+]] = hwarith.icmp lt %[[V2]], %[[V6]] : ui32, ui4
+    // CHECK-NEXT: %[[V7:[0-9]+]] = hwarith.cast %[[V8]] : (i1) -> ui1
+    // CHECK-NEXT: %[[V9:[0-9]+]] = coredsl.cast %[[V7]] : ui1 to i1
+    // CHECK-NEXT: %[[V10:[0-9]+]] = scf.if %[[V9]] -> (ui1) {
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.constant 5 : ui3
+    // CHECK-NEXT: %[[V12:[0-9]+]] = hwarith.icmp lt %[[V5]], %[[V10]] : ui32, ui3
+    // CHECK-NEXT: %[[V11:[0-9]+]] = hwarith.cast %[[V12]] : (i1) -> ui1
+    // CHECK-NEXT: scf.yield %[[V11]] : ui1
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V10:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: scf.yield %[[V10]] : ui1
+    // CHECK-NEXT: }
+    // CHECK-NEXT: %[[V11:[0-9]+]] = coredsl.cast %[[V10]] : ui1 to i1
+    // CHECK-NEXT: scf.if %[[V11]] {
+    // CHECK-NEXT: coredsl.set @X[0] = %[[V5]] : ui32
+    // CHECK-NEXT: }
+    // CHECK-NEXT: coredsl.set @X[%rs1 : ui5] = %[[V5]] : ui32
+    LocalSideEffectInLhs {
+      encoding: 5'b00000 :: 1'b0 :: Imm6[0:5] :: rs1[4:3] :: rs1[0:2] :: 3'b110 :: rd[4:0] :: 7'b1111011;
+      behavior: {
+        unsigned<32> x = MEM[Imm6];
+        if (x++ < 10 && x < 5) {
+          X[0] = x;
+        }
+        X[rs1] = x;
+      }
+    }
+  }
+}

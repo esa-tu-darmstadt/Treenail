@@ -1,7 +1,6 @@
 package de.tudarmstadt.esa.treenail.codegen;
 
 import static de.tudarmstadt.esa.treenail.codegen.ConstructionContext.ensureBigInteger;
-import static de.tudarmstadt.esa.treenail.codegen.MLIRType.mapType;
 import static java.lang.String.format;
 import static java.util.stream.Collectors.joining;
 
@@ -22,6 +21,7 @@ import com.minres.coredsl.coreDsl.ExpressionInitializer;
 import com.minres.coredsl.coreDsl.FunctionDefinition;
 import com.minres.coredsl.coreDsl.ISA;
 import com.minres.coredsl.coreDsl.IndexAccessExpression;
+import com.minres.coredsl.coreDsl.Initializer;
 import com.minres.coredsl.coreDsl.Instruction;
 import com.minres.coredsl.coreDsl.ListInitializer;
 import com.minres.coredsl.coreDsl.NamedEntity;
@@ -29,7 +29,6 @@ import com.minres.coredsl.coreDsl.Statement;
 import com.minres.coredsl.coreDsl.TypeQualifier;
 import com.minres.coredsl.type.AddressSpaceType;
 import com.minres.coredsl.type.ArrayType;
-import com.minres.coredsl.type.CoreDslType;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -151,6 +150,7 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
   private String emitISA(ISA isa, AnalysisContext ctx) {
     var sb = new StringBuilder();
 
+    var types = new ISATypes(ctx);
     sb.append(format("coredsl.isax \"%s\" {\n", isa.getName()));
     for (var stmt : isa.getArchStateBody()) {
       if (!(stmt instanceof DeclarationStatement)) {
@@ -158,31 +158,30 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
             "NYI: Support for parameter assignments etc. Ignoring...");
         continue;
       }
-      assert stmt instanceof DeclarationStatement
-          : "NYI: Support for parameter assignments etc.";
       var declStmt = (DeclarationStatement)stmt;
-      var elem = emitArchitecturalStateElement(declStmt.getDeclaration(), ctx);
+      var elem =
+          emitArchitecturalStateElement(declStmt.getDeclaration(), ctx, types);
       if (elem != null)
         sb.append(elem.indent(N_SPACES));
     }
 
     for (var func : isa.getFunctions())
-      sb.append(emitFunction(func, ctx).indent(N_SPACES));
+      sb.append(emitFunction(func, ctx, types).indent(N_SPACES));
 
     for (var inst : isa.getInstructions()) {
       // emit only if not disabled via attributes
       if (isEnabled(inst.getAttributes(), ctx))
-        sb.append(
-            emitInstruction(inst, ctx, isa.getCommonInstructionAttributes())
-                .indent(N_SPACES));
+        sb.append(emitInstruction(inst, ctx,
+                                  isa.getCommonInstructionAttributes(), types)
+                      .indent(N_SPACES));
     }
 
     for (var always : isa.getAlwaysBlocks()) {
       // emit only if not disabled via attributes
       if (isEnabled(always.getAttributes(), ctx))
-        sb.append(
-            emitAlwaysBlock(always, ctx, isa.getCommonAlwaysBlockAttributes())
-                .indent(N_SPACES));
+        sb.append(emitAlwaysBlock(always, ctx,
+                                  isa.getCommonAlwaysBlockAttributes(), types)
+                      .indent(N_SPACES));
     }
 
     sb.append("}\n");
@@ -190,8 +189,7 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
   }
 
   private String emitConstParam(Declarator dtor, boolean isVolatile,
-                                AnalysisContext ctx) {
-    var name = dtor.getName();
+                                AnalysisContext ctx, ISATypes types) {
     var type = ctx.getDeclaredType(dtor);
     var init = dtor.getInitializer();
 
@@ -201,74 +199,87 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     var exprInit = (ExpressionInitializer)init;
     var cv = ctx.getExpressionValue(exprInit.getValue());
     assert cv.getStatus() == StatusCode.success : "Non-constant initializer";
-    var constType = mapType(type);
     // Instead of a hwarith.constant we will emit a local const register, which
     // will be optimized away but allows being accessed even in isolated from
     // above regions (esp. func.func)
-    return emitRegister(dtor, /*isConst=*/true, isVolatile, ctx);
+    return emitRegister(dtor, /*isConst=*/true, isVolatile, ctx, types);
+  }
+
+  private static String qualifierString(boolean isConst, boolean isVolatile) {
+    return (isConst ? " const" : "") + (isVolatile ? " volatile" : "");
+  }
+
+  // Evaluate the constant initializer of an integer register
+  private static BigInteger getInitValue(Initializer init, MLIRIntType type,
+                                         AnalysisContext ctx) {
+    assert init instanceof ExpressionInitializer
+        : "Expected a single value as initializer";
+    var cv = ctx.getExpressionValue(((ExpressionInitializer)init).getValue());
+    assert cv.getStatus() == StatusCode.success : "Non-constant initializer";
+    return ensureBigInteger(cv.getValue(), type);
   }
 
   private String emitRegister(Declarator dtor, boolean isConst,
-                              boolean isVolatile, AnalysisContext ctx) {
-    var name = dtor.getName();
+                              boolean isVolatile, AnalysisContext ctx,
+                              ISATypes types) {
     var type = ctx.getDeclaredType(dtor);
     var init = dtor.getInitializer();
 
     var protoStr = "local";
-    var constStr = isConst ? " const" : "";
-    var volatileStr = isVolatile ? " volatile" : "";
+    var dimStr = "";
     var initStr = "";
+    MLIRType mappedType;
+    final boolean isMainReg = hasAttr(dtor.getAttributes(), "is_main_reg");
+    final boolean isPC = hasAttr(dtor.getAttributes(), "is_pc");
+
+    if (type.isArrayType()) {
+      var arType = (ArrayType)type;
+      var elementType = arType.elementType;
+      assert !elementType.isArrayType() : "NYI: Multi-dimensional registers";
+      assert !isPC : "The program counter must be a single register";
+
+      mappedType = types.mapType(elementType);
+      if (isMainReg) {
+        assert mappedType instanceof MLIRIntType
+            : "The main register file must consist of integers";
+        protoStr = "core_x";
+      }
+
+      dimStr = format("[%d]", arType.count);
+      if (init != null) {
+        assert init instanceof ListInitializer
+            : "Expected a list of initializers for a register array";
+        assert mappedType instanceof MLIRIntType
+            : "NYI: Initializers for registers with non-integer elements";
+        var intElementType = (MLIRIntType)mappedType;
+        initStr = ((ListInitializer)init)
+                      .getInitializers()
+                      .stream()
+                      .map(i -> getInitValue(i, intElementType, ctx).toString())
+                      .collect(joining(", ", " = [", "]"));
+      }
+    } else {
+      assert !isMainReg : "The main register file must be a register array";
+
+      mappedType = types.mapType(type);
+      if (isPC) {
+        assert mappedType instanceof MLIRIntType
+            : "The program counter must be an integer";
+        protoStr = "core_pc";
+      }
+      if (init != null) {
+        assert mappedType instanceof MLIRIntType
+            : "NYI: Struct register initializers";
+        initStr = " = " + getInitValue(init, (MLIRIntType)mappedType, ctx);
+      }
+    }
+
     // Declarator attributes travel as discardable attrs after the type.
     var attrStr =
         attrDictOrEmpty(" ", coreDslAttrEntries(ctx, dtor.getAttributes()));
-
-    if (type.isIntegerType()) {
-      var targetType = mapType(type);
-      if (hasAttr(dtor.getAttributes(), "is_pc"))
-        protoStr = "core_pc";
-      if (init != null) {
-        assert init instanceof ExpressionInitializer;
-        var exprInit = (ExpressionInitializer)init;
-        var cv = ctx.getExpressionValue(exprInit.getValue());
-        assert cv.getStatus() == StatusCode.success
-            : "Non-constant initializer";
-        initStr = " = " + ensureBigInteger(cv.value, targetType);
-      }
-      return format("coredsl.register %s%s%s @%s%s : %s%s\n", protoStr,
-                    constStr, volatileStr, name, initStr, targetType, attrStr);
-    }
-
-    assert type.isArrayType();
-    // Array type
-    var arType = (ArrayType)type;
-    var elementType = arType.elementType;
-    var numElements = arType.count;
-    var width = elementType.getBitSize();
-
-    assert elementType.isIntegerType() : "NYI: Multi-dimensional registers";
-
-    if (hasAttr(dtor.getAttributes(), "is_main_reg"))
-      protoStr = "core_x";
-
-    var mappedElementType = mapType(elementType);
-    if (init != null) {
-      assert init instanceof ListInitializer;
-      var listInit = (ListInitializer)init;
-      initStr = listInit.getInitializers()
-                    .stream()
-                    .map(i -> {
-                      var ei = (ExpressionInitializer)i;
-                      var cv = ctx.getExpressionValue(ei.getValue());
-                      assert cv.getStatus() == StatusCode.success
-                          : "Non-constant initializer";
-                      return ensureBigInteger(cv.getValue(), mappedElementType);
-                    })
-                    .map(Object::toString)
-                    .collect(joining(", ", " = [", "]"));
-    }
-    return format("coredsl.register %s%s%s @%s[%d]%s : %s%s\n", protoStr,
-                  constStr, volatileStr, name, numElements, initStr,
-                  mappedElementType, attrStr);
+    return format("coredsl.register %s%s @%s%s%s : %s%s\n", protoStr,
+                  qualifierString(isConst, isVolatile), dtor.getName(), dimStr,
+                  initStr, mappedType, attrStr);
   }
 
   private String emitAddressSpace(Declarator dtor, boolean isConst,
@@ -282,7 +293,8 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     assert type.isAddressSpaceType() : "NYI: Single-element address 'spaces'";
     var asType = (AddressSpaceType)type;
     assert asType.elementType.isIntegerType()
-        : "NYI: Multi-dimensional address spaces";
+        : "NYI: Address spaces with non-integer elements: " +
+        asType.elementType;
 
     var width = asType.elementType.getBitSize();
     var numElements = asType.count;
@@ -305,53 +317,74 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     }
     assert !proto.isEmpty() : "NYI: Custom address spaces";
 
-    final String constString = isConst ? " const" : "";
-    final String volatileString = isVolatile ? " volatile" : "";
     final String attrStr =
         attrDictOrEmpty(" ", coreDslAttrEntries(ctx, dtor.getAttributes()));
-    return format("coredsl.addrspace %s%s%s @%s : (ui%d) -> %s%s\n", proto,
-                  constString, volatileString, name, addressWidth,
-                  mapType(asType.elementType), attrStr);
+    return format("coredsl.addrspace %s%s @%s : (ui%d) -> %s%s\n", proto,
+                  qualifierString(isConst, isVolatile), name, addressWidth,
+                  MLIRIntType.mapType(asType.elementType), attrStr);
+  }
+
+  // The architectural state item that an alias refers to. `from` and `to` are
+  // the referenced elements, `to` is null for a single element and both are
+  // null for the whole item.
+  private record AliasTarget(NamedEntity entity, BigInteger from,
+                             BigInteger to) {}
+
+  // Resolve the expression an alias is initialized with. The dialect only
+  // accepts aliases of registers and address spaces, so aliases of aliases
+  // are resolved to the item they eventually refer to.
+  private static AliasTarget resolveAlias(Expression expr,
+                                          AnalysisContext ctx) {
+    if (expr instanceof EntityReference reference) {
+      var entity = reference.getTarget();
+      if (entity instanceof Declarator dtor && dtor.isAlias())
+        return resolveAlias(
+            ((ExpressionInitializer)dtor.getInitializer()).getValue(), ctx);
+      return new AliasTarget(entity, null, null);
+    }
+
+    assert expr instanceof
+        IndexAccessExpression : "NYI: Alias of " + expr.getClass();
+    var indexExpr = (IndexAccessExpression)expr;
+    var target = resolveAlias(indexExpr.getTarget(), ctx);
+    var from = ensureBigInteger(
+        ctx.getExpressionValue(indexExpr.getIndex()).getValue(), null);
+    var to =
+        indexExpr.getEndIndex() == null
+            ? null
+            : ensureBigInteger(
+                  ctx.getExpressionValue(indexExpr.getEndIndex()).getValue(),
+                  null);
+    if (target.from == null)
+      return new AliasTarget(target.entity, from, to);
+
+    // The index is relative to the first element of the aliased range
+    assert target.to != null : "NYI: Alias of a part of a single element";
+    var start = target.from.min(target.to);
+    return new AliasTarget(target.entity, start.add(from),
+                           to == null ? null : start.add(to));
   }
 
   private String emitAlias(Declarator dtor, boolean isConst, boolean isVolatile,
                            AnalysisContext ctx) {
-    var name = dtor.getName();
     var init = dtor.getInitializer();
-    assert init != null && init instanceof ExpressionInitializer;
-    var expr = ((ExpressionInitializer)init).getValue();
+    assert init instanceof ExpressionInitializer
+        : "An alias must be initialized with an expression";
+    var target = resolveAlias(((ExpressionInitializer)init).getValue(), ctx);
+    var indexStr = "";
+    if (target.from != null)
+      indexStr = target.to != null ? format("[%d:%d]", target.from, target.to)
+                                   : format("[%d]", target.from);
     var attrStr =
         attrDictOrEmpty(" ", coreDslAttrEntries(ctx, dtor.getAttributes()));
-
-    if (expr instanceof EntityReference) {
-      var refName = ((EntityReference)expr).getTarget().getName();
-      return format("coredsl.alias @%s = @%s%s\n", name, refName, attrStr);
-    }
-
-    assert expr instanceof IndexAccessExpression;
-    var indexExpr = (IndexAccessExpression)expr;
-    var target = indexExpr.getTarget();
-    assert target instanceof EntityReference;
-    var refName = ((EntityReference)target).getTarget().getName();
-
-    var index =
-        ensureBigInteger(
-            ctx.getExpressionValue(indexExpr.getIndex()).getValue(), null)
-            .toString();
-    if (indexExpr.getEndIndex() != null)
-      index +=
-          ":" +
-          ensureBigInteger(
-              ctx.getExpressionValue(indexExpr.getEndIndex()).getValue(), null);
-
-    final String constString = isConst ? " const" : "";
-    final String volatileString = isVolatile ? " volatile" : "";
-    return format("coredsl.alias%s%s @%s = @%s[%s]%s\n", constString,
-                  volatileString, name, refName, index, attrStr);
+    return format("coredsl.alias%s @%s = @%s%s%s\n",
+                  qualifierString(isConst, isVolatile), dtor.getName(),
+                  target.entity.getName(), indexStr, attrStr);
   }
 
   private String emitArchitecturalStateElement(Declaration decl,
-                                               AnalysisContext ctx) {
+                                               AnalysisContext ctx,
+                                               ISATypes types) {
     var qual = decl.getQualifiers();
     var isConst = qual.contains(TypeQualifier.CONST);
     var isVolatile = qual.contains(TypeQualifier.VOLATILE);
@@ -363,11 +396,11 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
         if (isConst) {
           // Const parameters can be emitted since their value is already
           // elaborated
-          sb.append(emitConstParam(dtor, isVolatile, ctx));
+          sb.append(emitConstParam(dtor, isVolatile, ctx, types));
         }
         break; // Ignore, we're only dealing with the elaborated values.
       case register:
-        sb.append(emitRegister(dtor, isConst, isVolatile, ctx));
+        sb.append(emitRegister(dtor, isConst, isVolatile, ctx, types));
         break;
       case extern:
         sb.append(emitAddressSpace(dtor, isConst, isVolatile, ctx));
@@ -388,13 +421,14 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     return sb.toString();
   }
 
-  private String emitFunction(FunctionDefinition func, AnalysisContext ctx) {
+  private String emitFunction(FunctionDefinition func, AnalysisContext ctx,
+                              ISATypes types) {
     var sb = new StringBuilder();
 
     Map<NamedEntity, MLIRValue> values = new LinkedHashMap<>();
     Function<Declaration, String> emitParam = (d) -> {
       var dtor = d.getDeclarators().get(0);
-      var type = mapType(ctx.getDeclaredType(dtor));
+      var type = types.mapDeclaredType(dtor);
       var value = new MLIRValue(dtor.getName(), type);
       values.put(dtor, value);
       return format("%s : %s", value, type);
@@ -402,8 +436,9 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     var parameters =
         func.getParameters().stream().map(emitParam).collect(joining(", "));
     var anaReturnType = ctx.getFunctionSignature(func).getReturnType();
-    var returnType =
-        anaReturnType.isVoid() ? "" : format(" -> %s", mapType(anaReturnType));
+    var returnType = anaReturnType.isVoid()
+                         ? ""
+                         : format(" -> %s", types.mapType(anaReturnType));
     var body = func.getBody();
     var isExternal = body == null;
 
@@ -422,7 +457,7 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
       return sb.toString();
     }
 
-    var behavior = emitBehavior(body, ctx, values, "return");
+    var behavior = emitBehavior(body, ctx, values, types, "return");
 
     sb.append(funcSignature + attrStr + " {\n")
         .append(behavior.indent(N_SPACES))
@@ -432,7 +467,7 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
   }
 
   private String emitInstruction(Instruction inst, AnalysisContext ctx,
-                                 List<Attribute> commonAttrs) {
+                                 List<Attribute> commonAttrs, ISATypes types) {
     var sb = new StringBuilder();
 
     Map<NamedEntity, MLIRValue> values = new LinkedHashMap<>();
@@ -444,7 +479,7 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
         coreDslAttrEntries(ctx, inst.getAttributes(), commonAttrs);
     var encoding = emitEncoding(inst.getEncoding(), values, splitValueDefStmts,
                                 attrEntries);
-    var behavior = emitBehavior(inst.getBehavior(), ctx, values);
+    var behavior = emitBehavior(inst.getBehavior(), ctx, values, types);
 
     sb.append(
         format("coredsl.instruction @%s%s {\n", inst.getName(), encoding));
@@ -456,10 +491,10 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     return sb.toString();
   }
 
-  public String emitEncoding(Encoding encoding,
-                             Map<NamedEntity, MLIRValue> values,
-                             List<String> splitValueDefStmts,
-                             List<String> extraAttrEntries) {
+  private String emitEncoding(Encoding encoding,
+                              Map<NamedEntity, MLIRValue> values,
+                              List<String> splitValueDefStmts,
+                              List<String> extraAttrEntries) {
     var encodingFieldSwitch = new EncodingFieldSwitch(values);
 
     var enc = '(' +
@@ -476,12 +511,12 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     return " {" + String.join(", ", attrEntries) + "} " + enc;
   }
 
-  public String emitAlwaysBlock(AlwaysBlock always, AnalysisContext ctx,
-                                List<Attribute> commonAttrs) {
+  private String emitAlwaysBlock(AlwaysBlock always, AnalysisContext ctx,
+                                 List<Attribute> commonAttrs, ISATypes types) {
     var sb = new StringBuilder();
 
     Map<NamedEntity, MLIRValue> values = new LinkedHashMap<>();
-    var behavior = emitBehavior(always.getBehavior(), ctx, values);
+    var behavior = emitBehavior(always.getBehavior(), ctx, values, types);
 
     // coredsl.always prints its attribute dict after the body region.
     var attrStr = attrDictOrEmpty(
@@ -494,15 +529,17 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
     return sb.toString();
   }
 
-  public String emitBehavior(Statement behavior, AnalysisContext ctx,
-                             Map<NamedEntity, MLIRValue> values) {
-    return emitBehavior(behavior, ctx, values, "coredsl.end");
+  private String emitBehavior(Statement behavior, AnalysisContext ctx,
+                              Map<NamedEntity, MLIRValue> values,
+                              ISATypes types) {
+    return emitBehavior(behavior, ctx, values, types, "coredsl.end");
   }
-  public String emitBehavior(Statement behavior, AnalysisContext ctx,
-                             Map<NamedEntity, MLIRValue> values,
-                             String fallbackTerminator) {
+  private String emitBehavior(Statement behavior, AnalysisContext ctx,
+                              Map<NamedEntity, MLIRValue> values,
+                              ISATypes types, String fallbackTerminator) {
     var sb = new StringBuilder();
-    var cc = new ConstructionContext(values, new AtomicInteger(0), ctx, sb);
+    var cc =
+        new ConstructionContext(types, values, new AtomicInteger(0), ctx, sb);
     new StatementSwitch(cc).doSwitch(behavior);
     if (!cc.getTerminatorWasEmitted())
       cc.emitLn(fallbackTerminator);

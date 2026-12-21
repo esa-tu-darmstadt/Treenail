@@ -1,0 +1,224 @@
+// RUN: %treenail %s | FileCheck %s
+
+InstructionSet NestedLValues {
+  architectural_state {
+    register unsigned<32> X[32] [[is_main_reg]];
+    register unsigned<32> PC;
+    extern unsigned char MEM[0x100000000] [[is_main_mem]];
+  }
+
+  instructions {
+    // CHECK-LABEL: coredsl.instruction @SimpleRegStore{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 43 : ui6
+    // CHECK-NEXT: %[[V1:[0-9]+]] = coredsl.cast %[[V0]] : ui6 to ui32
+    // CHECK-NEXT: coredsl.set @X[%rs2 : ui5] = %[[V1]] : ui32
+    SimpleRegStore {
+       encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+       behavior: {
+         X[rs2] = 43;
+       }
+    }
+    // CHECK-LABEL: coredsl.instruction @SimpleBitAccessStore{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 3 : ui2
+    // CHECK-NEXT: %[[V1:[0-9]+]] = coredsl.get @PC : ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V0]] : ui2 to ui5
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.bitset %[[V1]][4:0] = %[[V2]] : (ui32, ui5) -> ui32
+    // CHECK-NEXT: coredsl.set @PC = %[[V3]] : ui32
+    SimpleBitAccessStore {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        PC[4:0] = 3;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @SimpleRangedAddressSpaceStore{{ }}
+    // CHECK: %[[V0:[0-9]+]] = coredsl.get @MEM[8:4] : ui40
+    // CHECK-NEXT: coredsl.set @MEM[4:0] = %[[V0]] : ui40
+    SimpleRangedAddressSpaceStore {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        MEM[4:0] = MEM[8:4];
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @RegScalarThenBitAccessStore{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 100 : ui7
+    // CHECK-NEXT: %[[V1:[0-9]+]] = coredsl.get @X[%rs2 : ui5] : ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.cast %[[V0]] : ui7 to ui11
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.bitset %[[V1]][0:10] = %[[V2]] : (ui32, ui11) -> ui32
+    // CHECK-NEXT: coredsl.set @X[%rs2 : ui5] = %[[V3]] : ui32
+    RegScalarThenBitAccessStore {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        X[rs2][0:10] = 100;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @MemScalarThenBitAccessStore{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 8 : ui4
+    // CHECK-NEXT: %[[V1:[0-9]+]] = coredsl.cast %rs2 : ui5 to ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.get @MEM[%[[V1]] : ui32] : ui8
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.cast %[[V0]] : ui4 to ui5
+    // CHECK-NEXT: %[[V4:[0-9]+]] = coredsl.bitset %[[V2]][0:4] = %[[V3]] : (ui8, ui5) -> ui8
+    // CHECK-NEXT: coredsl.set @MEM[%[[V1]] : ui32] = %[[V4]] : ui8
+    MemScalarThenBitAccessStore {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        MEM[rs2][0:4] = 8;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @NestedBitAccess{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 42 : ui6
+    // CHECK-NEXT: %[[V1:[0-9]+]] = coredsl.get @PC : ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.bitextract %[[V1]][16:0] : (ui32) -> ui17
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.cast %[[V0]] : ui6 to ui9
+    // CHECK-NEXT: %[[V4:[0-9]+]] = coredsl.bitset %[[V2]][8:0] = %[[V3]] : (ui17, ui9) -> ui17
+    // CHECK-NEXT: %[[V5:[0-9]+]] = coredsl.bitset %[[V1]][16:0] = %[[V4]] : (ui32, ui17) -> ui32
+    // CHECK-NEXT: coredsl.set @PC = %[[V5]] : ui32
+    NestedBitAccess {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        PC[16:0][8:0] = 42;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @TripleNestedBitAccess{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 42 : ui6
+    // CHECK-NEXT: %[[V1:[0-9]+]] = coredsl.get @PC : ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.bitextract %[[V1]][31:0] : (ui32) -> ui32
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.bitextract %[[V2]][15:0] : (ui32) -> ui16
+    // CHECK-NEXT: %[[V4:[0-9]+]] = coredsl.cast %[[V0]] : ui6 to ui8
+    // CHECK-NEXT: %[[V5:[0-9]+]] = coredsl.bitset %[[V3]][7:0] = %[[V4]] : (ui16, ui8) -> ui16
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.bitset %[[V2]][15:0] = %[[V5]] : (ui32, ui16) -> ui32
+    // CHECK-NEXT: %[[V7:[0-9]+]] = coredsl.bitset %[[V1]][31:0] = %[[V6]] : (ui32, ui32) -> ui32
+    // CHECK-NEXT: coredsl.set @PC = %[[V7]] : ui32
+    TripleNestedBitAccess {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        PC[31:0][15:0][7:0] = 42;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @ScalarThenTwoBitAccesses{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 3 : ui2
+    // CHECK-NEXT: %[[V1:[0-9]+]] = coredsl.cast %rs2 : ui5 to ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.get @MEM[%[[V1]] : ui32] : ui8
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.bitextract %[[V2]][4:0] : (ui8) -> ui5
+    // CHECK-NEXT: %[[V4:[0-9]+]] = coredsl.cast %[[V0]] : ui2 to ui3
+    // CHECK-NEXT: %[[V5:[0-9]+]] = coredsl.bitset %[[V3]][2:0] = %[[V4]] : (ui5, ui3) -> ui5
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.bitset %[[V2]][4:0] = %[[V5]] : (ui8, ui5) -> ui8
+    // CHECK-NEXT: coredsl.set @MEM[%[[V1]] : ui32] = %[[V6]] : ui8
+    ScalarThenTwoBitAccesses {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        MEM[rs2][4:0][2:0] = 3;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @LocalNestedBitAccess{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V1:[0-9]+]] = coredsl.cast %[[V0]] : ui4 to ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = hwarith.constant 3 : ui2
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.bitextract %[[V1]][15:0] : (ui32) -> ui16
+    // CHECK-NEXT: %[[V4:[0-9]+]] = coredsl.cast %[[V2]] : ui2 to ui8
+    // CHECK-NEXT: %[[V5:[0-9]+]] = coredsl.bitset %[[V3]][7:0] = %[[V4]] : (ui16, ui8) -> ui16
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.bitset %[[V1]][15:0] = %[[V5]] : (ui32, ui16) -> ui32
+    // CHECK-NEXT: coredsl.set @X[1] = %[[V6]] : ui32
+    LocalNestedBitAccess {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        unsigned<32> x = 10;
+        x[15:0][7:0] = 3;
+        X[1] = x;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @LocalTripleNestedBitAccess{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 10 : ui4
+    // CHECK-NEXT: %[[V1:[0-9]+]] = coredsl.cast %[[V0]] : ui4 to ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = hwarith.constant 3 : ui2
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.bitextract %[[V1]][15:0] : (ui32) -> ui16
+    // CHECK-NEXT: %[[V4:[0-9]+]] = coredsl.bitextract %[[V3]][7:0] : (ui16) -> ui8
+    // CHECK-NEXT: %[[V5:[0-9]+]] = coredsl.cast %[[V2]] : ui2 to ui5
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.bitset %[[V4]][4:0] = %[[V5]] : (ui8, ui5) -> ui8
+    // CHECK-NEXT: %[[V7:[0-9]+]] = coredsl.bitset %[[V3]][7:0] = %[[V6]] : (ui16, ui8) -> ui16
+    // CHECK-NEXT: %[[V8:[0-9]+]] = coredsl.bitset %[[V1]][15:0] = %[[V7]] : (ui32, ui16) -> ui32
+    // CHECK-NEXT: coredsl.set @X[1] = %[[V8]] : ui32
+    LocalTripleNestedBitAccess {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        unsigned<32> x = 10;
+        x[15:0][7:0][4:0] = 3;
+        X[1] = x;
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @SingleBitValueBitAccess{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V1:[0-9]+]] = hwarith.constant 1 : ui1
+    // CHECK-NEXT: %[[V2:[0-9]+]] = coredsl.bitset %[[V0]][0] = %[[V1]] : (ui1, ui1) -> ui1
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.bitextract %[[V2]][0] : (ui1) -> ui1
+    // CHECK-NEXT: %[[V4:[0-9]+]] = coredsl.bitextract %rs1[0:0] : (ui5) -> ui1
+    // CHECK-NEXT: %[[V5:[0-9]+]] = coredsl.bitset %[[V2]][0] = %[[V3]] : (ui1, ui1) -> ui1
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.cast %[[V5]] : ui1 to ui32
+    // CHECK-NEXT: coredsl.set @X[1] = %[[V6]] : ui32
+    // CHECK-NEXT: coredsl.end
+    SingleBitValueBitAccess {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        unsigned<1> x = 0;
+        x[0] = 1;
+        x[rs1[0:0]] = x[0];
+        X[1] = x;
+      }
+    }
+    // The index of a ranged access only has to address the positions at which
+    // the whole range is still within the value
+    // CHECK-LABEL: coredsl.instruction @RangedBitAccessIndexWidth{{ }}
+    // CHECK: %[[V0:[0-9]+]] = hwarith.constant 0 : ui1
+    // CHECK-NEXT: %[[V1:[0-9]+]] = coredsl.cast %[[V0]] : ui1 to ui32
+    // CHECK-NEXT: %[[V2:[0-9]+]] = hwarith.constant 3 : ui2
+    // CHECK-NEXT: %[[V3:[0-9]+]] = coredsl.cast %rs1 : ui5 to ui4
+    // CHECK-NEXT: %[[V4:[0-9]+]] = coredsl.cast %[[V2]] : ui2 to ui24
+    // CHECK-NEXT: %[[V5:[0-9]+]] = coredsl.bitset %[[V1]][%[[V3]] : ui4, 23:0] = %[[V4]] : (ui32, ui24) -> ui32
+    // CHECK-NEXT: coredsl.set @X[1] = %[[V5]] : ui32
+    // CHECK-NEXT: coredsl.end
+    RangedBitAccessIndexWidth {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b001 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        unsigned<32> x = 0;
+        x[rs1 + 23:rs1] = 3;
+        X[1] = x;
+      }
+    }
+    // The index of a range that extends below it has to address more positions
+    // than the one of a range that extends above it
+    // CHECK-LABEL: coredsl.instruction @NegativeOffsetBitRange{{ }}
+    // CHECK: %[[V4:[0-9]+]] = coredsl.cast %[[V3:[0-9]+]] : ui2 to ui5
+    // CHECK-NEXT: %[[V5:[0-9]+]] = coredsl.bitset %[[V1:[0-9]+]][%[[V2:[0-9]+]] : ui3, -4:0] = %[[V4]] : (ui8, ui5) -> ui8
+    // CHECK-NEXT: %[[V6:[0-9]+]] = coredsl.bitextract %[[V5]][%[[V2]] : ui3, -7:0] : (ui8) -> ui8
+    NegativeOffsetBitRange {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        unsigned<8> x = 0;
+        unsigned<3> i = rs1[2:0];
+        x[i - 4:i] = 3;
+        // A range of the whole value still needs its index
+        X[1] = x[i - 7:i];
+      }
+    }
+    // CHECK-LABEL: coredsl.instruction @EmptyStatements{{ }}
+    // CHECK: %[[V6:[0-9]+]] = scf.if %[[V5:[0-9]+]] -> (ui32) {
+    // CHECK-NEXT: scf.yield %[[V1:[0-9]+]] : ui32
+    // CHECK-NEXT: } else {
+    // CHECK-NEXT: %[[V6:[0-9]+]] = hwarith.constant 2 : ui2
+    // CHECK-NEXT: %[[V7:[0-9]+]] = coredsl.cast %[[V6]] : ui2 to ui32
+    // CHECK-NEXT: scf.yield %[[V7]] : ui32
+    // CHECK-NEXT: }
+    // CHECK-NEXT: coredsl.set @X[1] = %[[V6]] : ui32
+    // CHECK-NEXT: coredsl.end
+    EmptyStatements {
+      encoding: 7'b0000000 :: rs2[4:0] :: rs1[4:0] :: 3'b011 :: rd[4:0] :: 7'b0101011;
+      behavior: {
+        unsigned<32> x = 0;;
+        if (rs1 == 1) ; else x = 2;
+        X[1] = x;
+      }
+    }
+    // TODO: when local arrays are implemented, test:
+    // - Nested element accesses
+    // - Element access then bit access
+  }
+}

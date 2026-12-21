@@ -1,0 +1,30 @@
+// RUN: %treenail %s | FileCheck %s --implicit-check-not='get @R1[' --implicit-check-not='set @R1['
+
+// The dialect does not accept any index for a register array with a single
+// element. The index is still evaluated for its side effects.
+
+// CHECK: coredsl.register local @R1[1] : ui8
+
+InstructionSet Test {
+  architectural_state {
+    register unsigned<32> X[32];
+    register unsigned<8> R1[1];
+  }
+  instructions {
+    // CHECK-LABEL: coredsl.instruction @Instr{{ }}
+    // CHECK: coredsl.set @R1 = %{{[0-9]+}} : ui8
+    // CHECK: %[[INC:[0-9]+]] = hwarith.add %rs1, %{{[0-9]+}} : (ui5, ui1) -> ui6
+    // CHECK: %{{[0-9]+}} = coredsl.get @R1 : ui8
+    // CHECK: coredsl.set @R1 = %{{[0-9]+}} : ui8
+    // CHECK: %{{[0-9]+}} = coredsl.get @R1 : ui8
+    Instr {
+      encoding: imm[11:0] :: rs1[4:0] :: 3'b010 :: rd[4:0] :: 7'b0000011;
+      behavior: {
+        unsigned<5> i = rs1;
+        R1[0] = 1;
+        R1[i++] += 2;
+        X[i] = R1[0];
+      }
+    }
+  }
+}
