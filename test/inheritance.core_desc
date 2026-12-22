@@ -1,3 +1,5 @@
+// RUN: %treenail %s | FileCheck %s
+
 InstructionSet Base {
   architectural_state {
     int XLEN = 32;
@@ -114,3 +116,405 @@ Core Core128 provides MoreRegisters64, AnotherOne {
     }
   }
 }
+
+// CHECK-LABEL:   coredsl.register local @X[32] : ui32
+// CHECK:         coredsl.addrspace core_mem @MEM : (ui32) -> ui8 {coredsl.attr.is_main_mem}
+
+// CHECK-LABEL:   func.func @zero_registers() {
+// CHECK:           %[[CONSTANT_0:.*]] = hwarith.constant 0 : ui1
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[CONSTANT_0]] : ui1 to ui1024
+// CHECK:           coredsl.set @X[0:31] = %[[CAST_0]] : ui1024
+// CHECK:           return
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.instruction @SwapRegBank {lil.enc_immediates = {{\[\[}}["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0:.*]]", 5, 0, 1, "Imm6"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0:.*]]", 2, 0, 1, "rs1"], ["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3:.*]]", 4, 3, 0, "rs1"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0:.*]]", 4, 0, 0, "rd"]]]} ("00000", "0",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0]] : ui6,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3]] : ui2,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0]] : ui3, "110",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5, "1111011") {
+// CHECK:           %[[BITEXTRACT_0:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_IMM6_5_0]][0:5] : (ui6) -> ui6
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[BITEXTRACT_0]] : ui6 to ui6
+// CHECK:           %[[BITEXTRACT_1:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_RS1_2_0]][0:2] : (ui3) -> ui3
+// CHECK:           %[[CONCAT_0:.*]] = coredsl.concat %[[TREENAIL_WAS_HERE_RS1_4_3]], %[[BITEXTRACT_1]] : ui2, ui3
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CONCAT_0]] : ui5 to ui5
+// CHECK:           %[[CAST_2:.*]] = coredsl.cast %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5 to ui5
+// CHECK:           %[[CONSTANT_0:.*]] = hw.constant 0 : i5
+// CHECK:           %[[CONSTANT_1:.*]] = hw.constant 16 : i5
+// CHECK:           %[[CONSTANT_2:.*]] = hw.constant 1 : i5
+// CHECK:           scf.for unsigned %[[VAL_0:.*]] = %[[CONSTANT_0]] to %[[CONSTANT_1]] step %[[CONSTANT_2]] : i5 {
+// CHECK:             %[[CAST_3:.*]] = hwarith.cast %[[VAL_0]] : (i5) -> si5
+// CHECK:             %[[CAST_4:.*]] = coredsl.cast %[[CAST_3]] : si5 to si32
+// CHECK:             %[[CAST_5:.*]] = coredsl.cast %[[CAST_4]] : si32 to ui5
+// CHECK:             %[[GET_0:.*]] = coredsl.get @X{{\[}}%[[CAST_5]] : ui5] : ui32
+// CHECK:             %[[CONSTANT_3:.*]] = hwarith.constant 32 : si32
+// CHECK:             %[[CONSTANT_4:.*]] = hwarith.constant 2 : ui2
+// CHECK:             %[[DIV_0:.*]] = hwarith.div %[[CONSTANT_3]], %[[CONSTANT_4]] : (si32, ui2) -> si32
+// CHECK:             %[[ADD_0:.*]] = hwarith.add %[[CAST_4]], %[[DIV_0]] : (si32, si32) -> si33
+// CHECK:             %[[CAST_6:.*]] = coredsl.cast %[[ADD_0]] : si33 to si32
+// CHECK:             %[[CAST_7:.*]] = coredsl.cast %[[CAST_6]] : si32 to ui5
+// CHECK:             %[[GET_1:.*]] = coredsl.get @X{{\[}}%[[CAST_7]] : ui5] : ui32
+// CHECK:             %[[CAST_8:.*]] = coredsl.cast %[[CAST_4]] : si32 to ui5
+// CHECK:             coredsl.set @X{{\[}}%[[CAST_8]] : ui5] = %[[GET_1]] : ui32
+// CHECK:             %[[CAST_9:.*]] = coredsl.cast %[[CAST_6]] : si32 to ui5
+// CHECK:             coredsl.set @X{{\[}}%[[CAST_9]] : ui5] = %[[GET_0]] : ui32
+// CHECK:             scf.yield
+// CHECK:           }
+// CHECK:           coredsl.end
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.always @TEST {
+// CHECK:           %[[GET_0:.*]] = coredsl.get @X[31] : ui32
+// CHECK:           %[[CONSTANT_0:.*]] = hwarith.constant 0 : ui1
+// CHECK:           %[[ICMP_0:.*]] = hwarith.icmp eq %[[GET_0]], %[[CONSTANT_0]] : ui32, ui1
+// CHECK:           %[[CAST_0:.*]] = hwarith.cast %[[ICMP_0]] : (i1) -> ui1
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CAST_0]] : ui1 to i1
+// CHECK:           scf.if %[[CAST_1]] {
+// CHECK:             func.call @zero_registers() : () -> ()
+// CHECK:           }
+// CHECK:           coredsl.end
+// CHECK:         }
+// CHECK:         coredsl.register local @X[32] : ui32
+// CHECK:         coredsl.addrspace core_mem @MEM : (ui32) -> ui8 {coredsl.attr.is_main_mem}
+// CHECK:         coredsl.register local @SCALAR_REG : ui32
+
+// CHECK-LABEL:   func.func @zero_registers() {
+// CHECK:           %[[CONSTANT_0:.*]] = hwarith.constant 0 : ui1
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[CONSTANT_0]] : ui1 to ui1024
+// CHECK:           coredsl.set @X[0:31] = %[[CAST_0]] : ui1024
+// CHECK:           return
+// CHECK:         }
+
+// CHECK-LABEL:   func.func @test() {
+// CHECK:           %[[CONSTANT_0:.*]] = hw.constant 0 : i6
+// CHECK:           %[[CONSTANT_1:.*]] = hw.constant 32 : i6
+// CHECK:           %[[CONSTANT_2:.*]] = hw.constant 1 : i6
+// CHECK:           scf.for unsigned %[[VAL_0:.*]] = %[[CONSTANT_0]] to %[[CONSTANT_1]] step %[[CONSTANT_2]] : i6 {
+// CHECK:             %[[CAST_0:.*]] = hwarith.cast %[[VAL_0]] : (i6) -> ui6
+// CHECK:             %[[CAST_1:.*]] = coredsl.cast %[[CAST_0]] : ui6 to ui32
+// CHECK:             %[[CAST_2:.*]] = coredsl.cast %[[CAST_1]] : ui32 to ui5
+// CHECK:             coredsl.set @X{{\[}}%[[CAST_2]] : ui5] = %[[CAST_1]] : ui32
+// CHECK:             scf.yield
+// CHECK:           }
+// CHECK:           return
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.instruction @SwapRegBank {lil.enc_immediates = {{\[\[}}["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0:.*]]", 5, 0, 1, "Imm6"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0:.*]]", 2, 0, 1, "rs1"], ["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3:.*]]", 4, 3, 0, "rs1"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0:.*]]", 4, 0, 0, "rd"]]]} ("00000", "0",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0]] : ui6,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3]] : ui2,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0]] : ui3, "110",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5, "1111011") {
+// CHECK:           %[[BITEXTRACT_0:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_IMM6_5_0]][0:5] : (ui6) -> ui6
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[BITEXTRACT_0]] : ui6 to ui6
+// CHECK:           %[[BITEXTRACT_1:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_RS1_2_0]][0:2] : (ui3) -> ui3
+// CHECK:           %[[CONCAT_0:.*]] = coredsl.concat %[[TREENAIL_WAS_HERE_RS1_4_3]], %[[BITEXTRACT_1]] : ui2, ui3
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CONCAT_0]] : ui5 to ui5
+// CHECK:           %[[CAST_2:.*]] = coredsl.cast %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5 to ui5
+// CHECK:           %[[CONSTANT_0:.*]] = hw.constant 0 : i5
+// CHECK:           %[[CONSTANT_1:.*]] = hw.constant 16 : i5
+// CHECK:           %[[CONSTANT_2:.*]] = hw.constant 1 : i5
+// CHECK:           scf.for unsigned %[[VAL_0:.*]] = %[[CONSTANT_0]] to %[[CONSTANT_1]] step %[[CONSTANT_2]] : i5 {
+// CHECK:             %[[CAST_3:.*]] = hwarith.cast %[[VAL_0]] : (i5) -> si5
+// CHECK:             %[[CAST_4:.*]] = coredsl.cast %[[CAST_3]] : si5 to si32
+// CHECK:             %[[CAST_5:.*]] = coredsl.cast %[[CAST_4]] : si32 to ui5
+// CHECK:             %[[GET_0:.*]] = coredsl.get @X{{\[}}%[[CAST_5]] : ui5] : ui32
+// CHECK:             %[[CONSTANT_3:.*]] = hwarith.constant 32 : si32
+// CHECK:             %[[CONSTANT_4:.*]] = hwarith.constant 2 : ui2
+// CHECK:             %[[DIV_0:.*]] = hwarith.div %[[CONSTANT_3]], %[[CONSTANT_4]] : (si32, ui2) -> si32
+// CHECK:             %[[ADD_0:.*]] = hwarith.add %[[CAST_4]], %[[DIV_0]] : (si32, si32) -> si33
+// CHECK:             %[[CAST_6:.*]] = coredsl.cast %[[ADD_0]] : si33 to si32
+// CHECK:             %[[CAST_7:.*]] = coredsl.cast %[[CAST_6]] : si32 to ui5
+// CHECK:             %[[GET_1:.*]] = coredsl.get @X{{\[}}%[[CAST_7]] : ui5] : ui32
+// CHECK:             %[[CAST_8:.*]] = coredsl.cast %[[CAST_4]] : si32 to ui5
+// CHECK:             coredsl.set @X{{\[}}%[[CAST_8]] : ui5] = %[[GET_1]] : ui32
+// CHECK:             %[[CAST_9:.*]] = coredsl.cast %[[CAST_6]] : si32 to ui5
+// CHECK:             coredsl.set @X{{\[}}%[[CAST_9]] : ui5] = %[[GET_0]] : ui32
+// CHECK:             scf.yield
+// CHECK:           }
+// CHECK:           coredsl.end
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.instruction @DoTheThing {lil.enc_immediates = {{\[\[}}["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0:.*]]", 5, 0, 1, "Imm6"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0:.*]]", 2, 0, 1, "rs1"], ["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3:.*]]", 4, 3, 0, "rs1"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0:.*]]", 4, 0, 0, "rd"]]]} ("00000", "0",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0]] : ui6,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3]] : ui2,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0]] : ui3, "110",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5, "1111011") {
+// CHECK:           %[[BITEXTRACT_0:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_IMM6_5_0]][0:5] : (ui6) -> ui6
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[BITEXTRACT_0]] : ui6 to ui6
+// CHECK:           %[[BITEXTRACT_1:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_RS1_2_0]][0:2] : (ui3) -> ui3
+// CHECK:           %[[CONCAT_0:.*]] = coredsl.concat %[[TREENAIL_WAS_HERE_RS1_4_3]], %[[BITEXTRACT_1]] : ui2, ui3
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CONCAT_0]] : ui5 to ui5
+// CHECK:           %[[CAST_2:.*]] = coredsl.cast %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5 to ui5
+// CHECK:           %[[GET_0:.*]] = coredsl.get @MEM[100] : ui8
+// CHECK:           %[[CAST_3:.*]] = coredsl.cast %[[GET_0]] : ui8 to ui32
+// CHECK:           coredsl.set @SCALAR_REG = %[[CAST_3]] : ui32
+// CHECK:           coredsl.end
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.always @TEST {
+// CHECK:           %[[GET_0:.*]] = coredsl.get @X[31] : ui32
+// CHECK:           %[[CONSTANT_0:.*]] = hwarith.constant 0 : ui1
+// CHECK:           %[[ICMP_0:.*]] = hwarith.icmp eq %[[GET_0]], %[[CONSTANT_0]] : ui32, ui1
+// CHECK:           %[[CAST_0:.*]] = hwarith.cast %[[ICMP_0]] : (i1) -> ui1
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CAST_0]] : ui1 to i1
+// CHECK:           scf.if %[[CAST_1]] {
+// CHECK:             func.call @zero_registers() : () -> ()
+// CHECK:           }
+// CHECK:           coredsl.end
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.always @NEW_ALWAYS {
+// CHECK:           %[[GET_0:.*]] = coredsl.get @X[0] : ui32
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[GET_0]] : ui32 to ui8
+// CHECK:           coredsl.set @MEM[0] = %[[CAST_0]] : ui8
+// CHECK:           coredsl.end
+// CHECK:         }
+// CHECK:         coredsl.register local @X[64] : ui32
+// CHECK:         coredsl.addrspace core_mem @MEM : (ui32) -> ui8 {coredsl.attr.is_main_mem}
+// CHECK:         coredsl.register local @SCALAR_REG : ui32
+
+// CHECK-LABEL:   func.func @zero_registers() {
+// CHECK:           %[[CONSTANT_0:.*]] = hwarith.constant 0 : ui1
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[CONSTANT_0]] : ui1 to ui2048
+// CHECK:           coredsl.set @X[0:63] = %[[CAST_0]] : ui2048
+// CHECK:           return
+// CHECK:         }
+
+// CHECK-LABEL:   func.func @test() {
+// CHECK:           %[[CONSTANT_0:.*]] = hw.constant 0 : i7
+// CHECK:           %[[CONSTANT_1:.*]] = hw.constant 64 : i7
+// CHECK:           %[[CONSTANT_2:.*]] = hw.constant 1 : i7
+// CHECK:           scf.for unsigned %[[VAL_0:.*]] = %[[CONSTANT_0]] to %[[CONSTANT_1]] step %[[CONSTANT_2]] : i7 {
+// CHECK:             %[[CAST_0:.*]] = hwarith.cast %[[VAL_0]] : (i7) -> ui7
+// CHECK:             %[[CAST_1:.*]] = coredsl.cast %[[CAST_0]] : ui7 to ui32
+// CHECK:             %[[CAST_2:.*]] = coredsl.cast %[[CAST_1]] : ui32 to ui6
+// CHECK:             coredsl.set @X{{\[}}%[[CAST_2]] : ui6] = %[[CAST_1]] : ui32
+// CHECK:             scf.yield
+// CHECK:           }
+// CHECK:           return
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.instruction @DoTheThing {lil.enc_immediates = {{\[\[}}["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0:.*]]", 5, 0, 1, "Imm6"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0:.*]]", 2, 0, 1, "rs1"], ["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3:.*]]", 4, 3, 0, "rs1"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0:.*]]", 4, 0, 0, "rd"]]]} ("00000", "0",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0]] : ui6,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3]] : ui2,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0]] : ui3, "110",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5, "1111011") {
+// CHECK:           %[[BITEXTRACT_0:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_IMM6_5_0]][0:5] : (ui6) -> ui6
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[BITEXTRACT_0]] : ui6 to ui6
+// CHECK:           %[[BITEXTRACT_1:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_RS1_2_0]][0:2] : (ui3) -> ui3
+// CHECK:           %[[CONCAT_0:.*]] = coredsl.concat %[[TREENAIL_WAS_HERE_RS1_4_3]], %[[BITEXTRACT_1]] : ui2, ui3
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CONCAT_0]] : ui5 to ui5
+// CHECK:           %[[CAST_2:.*]] = coredsl.cast %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5 to ui5
+// CHECK:           %[[GET_0:.*]] = coredsl.get @MEM[100] : ui8
+// CHECK:           %[[CAST_3:.*]] = coredsl.cast %[[GET_0]] : ui8 to ui32
+// CHECK:           coredsl.set @SCALAR_REG = %[[CAST_3]] : ui32
+// CHECK:           coredsl.end
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.always @TEST {
+// CHECK:           %[[GET_0:.*]] = coredsl.get @X[63] : ui32
+// CHECK:           %[[CONSTANT_0:.*]] = hwarith.constant 0 : ui1
+// CHECK:           %[[ICMP_0:.*]] = hwarith.icmp eq %[[GET_0]], %[[CONSTANT_0]] : ui32, ui1
+// CHECK:           %[[CAST_0:.*]] = hwarith.cast %[[ICMP_0]] : (i1) -> ui1
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CAST_0]] : ui1 to i1
+// CHECK:           scf.if %[[CAST_1]] {
+// CHECK:             func.call @zero_registers() : () -> ()
+// CHECK:           }
+// CHECK:           coredsl.end
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.always @NEW_ALWAYS {
+// CHECK:           %[[GET_0:.*]] = coredsl.get @X[0] : ui32
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[GET_0]] : ui32 to ui8
+// CHECK:           coredsl.set @MEM[0] = %[[CAST_0]] : ui8
+// CHECK:           coredsl.end
+// CHECK:         }
+// CHECK:         coredsl.register local @X[64] : ui64
+// CHECK:         coredsl.addrspace core_mem @MEM : (ui32) -> ui8 {coredsl.attr.is_main_mem}
+// CHECK:         coredsl.register local @SCALAR_REG : ui64
+
+// CHECK-LABEL:   func.func @zero_registers() {
+// CHECK:           %[[CONSTANT_0:.*]] = hwarith.constant 0 : ui1
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[CONSTANT_0]] : ui1 to ui4096
+// CHECK:           coredsl.set @X[0:63] = %[[CAST_0]] : ui4096
+// CHECK:           return
+// CHECK:         }
+
+// CHECK-LABEL:   func.func @test() {
+// CHECK:           %[[CONSTANT_0:.*]] = hw.constant 0 : i7
+// CHECK:           %[[CONSTANT_1:.*]] = hw.constant 64 : i7
+// CHECK:           %[[CONSTANT_2:.*]] = hw.constant 1 : i7
+// CHECK:           scf.for unsigned %[[VAL_0:.*]] = %[[CONSTANT_0]] to %[[CONSTANT_1]] step %[[CONSTANT_2]] : i7 {
+// CHECK:             %[[CAST_0:.*]] = hwarith.cast %[[VAL_0]] : (i7) -> ui7
+// CHECK:             %[[CAST_1:.*]] = coredsl.cast %[[CAST_0]] : ui7 to ui64
+// CHECK:             %[[CAST_2:.*]] = coredsl.cast %[[CAST_1]] : ui64 to ui6
+// CHECK:             coredsl.set @X{{\[}}%[[CAST_2]] : ui6] = %[[CAST_1]] : ui64
+// CHECK:             scf.yield
+// CHECK:           }
+// CHECK:           return
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.instruction @DoTheThing {lil.enc_immediates = {{\[\[}}["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0:.*]]", 5, 0, 1, "Imm6"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0:.*]]", 2, 0, 1, "rs1"], ["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3:.*]]", 4, 3, 0, "rs1"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0:.*]]", 4, 0, 0, "rd"]]]} ("00000", "0",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0]] : ui6,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3]] : ui2,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0]] : ui3, "110",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5, "1111011") {
+// CHECK:           %[[BITEXTRACT_0:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_IMM6_5_0]][0:5] : (ui6) -> ui6
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[BITEXTRACT_0]] : ui6 to ui6
+// CHECK:           %[[BITEXTRACT_1:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_RS1_2_0]][0:2] : (ui3) -> ui3
+// CHECK:           %[[CONCAT_0:.*]] = coredsl.concat %[[TREENAIL_WAS_HERE_RS1_4_3]], %[[BITEXTRACT_1]] : ui2, ui3
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CONCAT_0]] : ui5 to ui5
+// CHECK:           %[[CAST_2:.*]] = coredsl.cast %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5 to ui5
+// CHECK:           %[[GET_0:.*]] = coredsl.get @MEM[100] : ui8
+// CHECK:           %[[CAST_3:.*]] = coredsl.cast %[[GET_0]] : ui8 to ui64
+// CHECK:           coredsl.set @SCALAR_REG = %[[CAST_3]] : ui64
+// CHECK:           coredsl.end
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.always @TEST {
+// CHECK:           %[[GET_0:.*]] = coredsl.get @X[63] : ui64
+// CHECK:           %[[CONSTANT_0:.*]] = hwarith.constant 0 : ui1
+// CHECK:           %[[ICMP_0:.*]] = hwarith.icmp eq %[[GET_0]], %[[CONSTANT_0]] : ui64, ui1
+// CHECK:           %[[CAST_0:.*]] = hwarith.cast %[[ICMP_0]] : (i1) -> ui1
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CAST_0]] : ui1 to i1
+// CHECK:           scf.if %[[CAST_1]] {
+// CHECK:             func.call @zero_registers() : () -> ()
+// CHECK:           }
+// CHECK:           coredsl.end
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.always @NEW_ALWAYS {
+// CHECK:           %[[GET_0:.*]] = coredsl.get @X[0] : ui64
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[GET_0]] : ui64 to ui8
+// CHECK:           coredsl.set @MEM[0] = %[[CAST_0]] : ui8
+// CHECK:           coredsl.end
+// CHECK:         }
+// CHECK:         coredsl.register local @X2[32] : ui32
+
+// CHECK-LABEL:   coredsl.instruction @DoAnotherThing {lil.enc_immediates = {{\[\[}}["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0:.*]]", 5, 0, 1, "Imm6"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0:.*]]", 2, 0, 1, "rs1"], ["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3:.*]]", 4, 3, 0, "rs1"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0:.*]]", 4, 0, 0, "rd"]]]} ("00000", "0",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0]] : ui6,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3]] : ui2,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0]] : ui3, "110",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5, "1111011") {
+// CHECK:           %[[BITEXTRACT_0:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_IMM6_5_0]][0:5] : (ui6) -> ui6
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[BITEXTRACT_0]] : ui6 to ui6
+// CHECK:           %[[BITEXTRACT_1:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_RS1_2_0]][0:2] : (ui3) -> ui3
+// CHECK:           %[[CONCAT_0:.*]] = coredsl.concat %[[TREENAIL_WAS_HERE_RS1_4_3]], %[[BITEXTRACT_1]] : ui2, ui3
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CONCAT_0]] : ui5 to ui5
+// CHECK:           %[[CAST_2:.*]] = coredsl.cast %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5 to ui5
+// CHECK:           %[[CONSTANT_0:.*]] = hwarith.constant 4294967295 : ui32
+// CHECK:           coredsl.set @X2[16] = %[[CONSTANT_0]] : ui32
+// CHECK:           coredsl.end
+// CHECK:         }
+// CHECK:         coredsl.register local @X[64] : ui128
+// CHECK:         coredsl.addrspace core_mem @MEM : (ui32) -> ui8 {coredsl.attr.is_main_mem}
+// CHECK:         coredsl.register local @SCALAR_REG : ui128
+// CHECK:         coredsl.register local @X2[32] : ui32
+
+// CHECK-LABEL:   func.func @zero_registers() {
+// CHECK:           %[[CONSTANT_0:.*]] = hwarith.constant 0 : ui1
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[CONSTANT_0]] : ui1 to ui8192
+// CHECK:           coredsl.set @X[0:63] = %[[CAST_0]] : ui8192
+// CHECK:           return
+// CHECK:         }
+
+// CHECK-LABEL:   func.func @test() {
+// CHECK:           %[[CONSTANT_0:.*]] = hw.constant 0 : i7
+// CHECK:           %[[CONSTANT_1:.*]] = hw.constant 64 : i7
+// CHECK:           %[[CONSTANT_2:.*]] = hw.constant 1 : i7
+// CHECK:           scf.for unsigned %[[VAL_0:.*]] = %[[CONSTANT_0]] to %[[CONSTANT_1]] step %[[CONSTANT_2]] : i7 {
+// CHECK:             %[[CAST_0:.*]] = hwarith.cast %[[VAL_0]] : (i7) -> ui7
+// CHECK:             %[[CAST_1:.*]] = coredsl.cast %[[CAST_0]] : ui7 to ui128
+// CHECK:             %[[CONSTANT_3:.*]] = hwarith.constant 2 : ui2
+// CHECK:             %[[ADD_0:.*]] = hwarith.add %[[CAST_1]], %[[CONSTANT_3]] : (ui128, ui2) -> ui129
+// CHECK:             %[[CAST_2:.*]] = coredsl.cast %[[ADD_0]] : ui129 to ui128
+// CHECK:             %[[CAST_3:.*]] = coredsl.cast %[[CAST_1]] : ui128 to ui6
+// CHECK:             coredsl.set @X{{\[}}%[[CAST_3]] : ui6] = %[[CAST_2]] : ui128
+// CHECK:             scf.yield
+// CHECK:           }
+// CHECK:           return
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.instruction @DoTheThing {lil.enc_immediates = {{\[\[}}["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0:.*]]", 5, 0, 1, "Imm6"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0:.*]]", 2, 0, 1, "rs1"], ["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3:.*]]", 4, 3, 0, "rs1"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0:.*]]", 4, 0, 0, "rd"]]]} ("00000", "0",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0]] : ui6,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3]] : ui2,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0]] : ui3, "110",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5, "1111011") {
+// CHECK:           %[[BITEXTRACT_0:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_IMM6_5_0]][0:5] : (ui6) -> ui6
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[BITEXTRACT_0]] : ui6 to ui6
+// CHECK:           %[[BITEXTRACT_1:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_RS1_2_0]][0:2] : (ui3) -> ui3
+// CHECK:           %[[CONCAT_0:.*]] = coredsl.concat %[[TREENAIL_WAS_HERE_RS1_4_3]], %[[BITEXTRACT_1]] : ui2, ui3
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CONCAT_0]] : ui5 to ui5
+// CHECK:           %[[CAST_2:.*]] = coredsl.cast %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5 to ui5
+// CHECK:           %[[GET_0:.*]] = coredsl.get @MEM[32] : ui8
+// CHECK:           %[[CAST_3:.*]] = coredsl.cast %[[GET_0]] : ui8 to ui128
+// CHECK:           coredsl.set @X[0] = %[[CAST_3]] : ui128
+// CHECK:           coredsl.end
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.instruction @DoAnotherThing {lil.enc_immediates = {{\[\[}}["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0:.*]]", 5, 0, 1, "Imm6"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0:.*]]", 2, 0, 1, "rs1"], ["
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3:.*]]", 4, 3, 0, "rs1"]], {{\[\[}}"
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0:.*]]", 4, 0, 0, "rd"]]]} ("00000", "0",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_IMM6_5_0]] : ui6,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_4_3]] : ui2,
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RS1_2_0]] : ui3, "110",
+// CHECK-SAME:      %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5, "1111011") {
+// CHECK:           %[[BITEXTRACT_0:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_IMM6_5_0]][0:5] : (ui6) -> ui6
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[BITEXTRACT_0]] : ui6 to ui6
+// CHECK:           %[[BITEXTRACT_1:.*]] = coredsl.bitextract %[[TREENAIL_WAS_HERE_RS1_2_0]][0:2] : (ui3) -> ui3
+// CHECK:           %[[CONCAT_0:.*]] = coredsl.concat %[[TREENAIL_WAS_HERE_RS1_4_3]], %[[BITEXTRACT_1]] : ui2, ui3
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CONCAT_0]] : ui5 to ui5
+// CHECK:           %[[CAST_2:.*]] = coredsl.cast %[[TREENAIL_WAS_HERE_RD_4_0]] : ui5 to ui5
+// CHECK:           %[[CONSTANT_0:.*]] = hwarith.constant 4294967295 : ui32
+// CHECK:           coredsl.set @X2[16] = %[[CONSTANT_0]] : ui32
+// CHECK:           coredsl.end
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.always @TEST {
+// CHECK:           %[[GET_0:.*]] = coredsl.get @X[63] : ui128
+// CHECK:           %[[CONSTANT_0:.*]] = hwarith.constant 0 : ui1
+// CHECK:           %[[ICMP_0:.*]] = hwarith.icmp eq %[[GET_0]], %[[CONSTANT_0]] : ui128, ui1
+// CHECK:           %[[CAST_0:.*]] = hwarith.cast %[[ICMP_0]] : (i1) -> ui1
+// CHECK:           %[[CAST_1:.*]] = coredsl.cast %[[CAST_0]] : ui1 to i1
+// CHECK:           scf.if %[[CAST_1]] {
+// CHECK:             func.call @zero_registers() : () -> ()
+// CHECK:           }
+// CHECK:           coredsl.end
+// CHECK:         }
+
+// CHECK-LABEL:   coredsl.always @NEW_ALWAYS {
+// CHECK:           %[[GET_0:.*]] = coredsl.get @X[2] : ui128
+// CHECK:           %[[CAST_0:.*]] = coredsl.cast %[[GET_0]] : ui128 to ui8
+// CHECK:           coredsl.set @MEM[0] = %[[CAST_0]] : ui8
+// CHECK:           coredsl.end
+// CHECK:         }
+
