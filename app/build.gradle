@@ -33,16 +33,14 @@ application {
 // expected MLIR as FileCheck directives. They need lit as well as FileCheck and
 // not from LLVM in the PATH. Select another lit with `-Plit=<command>` or the
 // environment variable LIT, and pass options to it with `-PlitArgs=<options>`.
-def litCommand = (findProperty('lit') ?: System.getenv('LIT') ?: 'lit').split(' ')
-def litArgs = (findProperty('litArgs') ?: '').split(' ').findAll { it }
+// The task is not part of `check`, and thus not of `build`, as building Treenail
+// must not require these tools.
+def litCommand = (findProperty('lit') ?: System.getenv('LIT') ?: 'lit').tokenize()
+def litArgs = (findProperty('litArgs') ?: '').tokenize()
 
 tasks.register('lit', Exec) {
     group = 'verification'
     description = 'Runs the lit regression tests.'
     dependsOn 'installDist'
-    commandLine(litCommand + ['-v', "${rootDir}/test"] + litArgs)
-}
-
-tasks.named('check') {
-    dependsOn 'lit'
+    commandLine(litCommand + ['-v', "${rootDir}/test".toString()] + litArgs)
 }
