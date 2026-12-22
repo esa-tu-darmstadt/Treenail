@@ -190,7 +190,7 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
         }
         var declStmt = (DeclarationStatement)stmt;
         var elem =
-            emitArchitecturalStateElement(declStmt.getDeclaration(), ctx);
+            emitArchitecturalStateElement(declStmt.getDeclaration(), ctx, types);
         if (elem != null)
           sb.append(elem.indent(N_SPACES));
       }
@@ -206,7 +206,7 @@ public class LongnailCodegen implements ValidationMessageAcceptor {
       }
     }
     for (var func : functionNameMap.values()) {
-      sb.append(emitFunction(func, ctx).indent(N_SPACES));
+      sb.append(emitFunction(func, ctx, types).indent(N_SPACES));
     }
 
     var instructionNameMap = new LinkedHashMap<String, Instruction>();
