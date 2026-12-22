@@ -94,7 +94,7 @@ jobs:
           command -v not
 
       - name: Test
-        run: ./gradlew check
+        run: ./gradlew check lit
 
   release:
     runs-on: ubuntu-latest
